@@ -10,7 +10,7 @@ import (
 
 func TestRoutes(t *testing.T) {
 	// Arrange
-	h := routes()
+	h := new(server).routes()
 
 	tests := []struct {
 		name string
@@ -50,7 +50,7 @@ func TestMount(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			h := mount(tt.base, routes())
+			h := mount(tt.base, new(server).routes())
 			rec := httptest.NewRecorder()
 
 			// Act
@@ -66,7 +66,7 @@ func TestMount(t *testing.T) {
 
 func TestMountRedirectStaysBelowBasePath(t *testing.T) {
 	// Arrange
-	h := mount("/music", routes())
+	h := mount("/music", new(server).routes())
 	rec := httptest.NewRecorder()
 
 	// Act
@@ -86,7 +86,7 @@ func TestServeStopsOnCancel(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	errc := make(chan error, 1)
-	go func() { errc <- serve(ctx, ln, routes()) }()
+	go func() { errc <- serve(ctx, ln, new(server).routes()) }()
 
 	resp, err := http.Get("http://" + ln.Addr().String())
 	if err != nil {

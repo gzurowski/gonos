@@ -18,6 +18,11 @@ const shutdownGrace = 5 * time.Second
 // maxRequestSize is the maximum size of a request body.
 const maxRequestSize = 64 << 10 // 64 KiB
 
+// server represents the HTTP server.
+type server struct {
+	started time.Time
+}
+
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 
@@ -46,7 +51,8 @@ func run(ctx context.Context, getenv func(string) string) error {
 	}
 	slog.Info("listening", "addr", ln.Addr().String(), "url", cfg.url.String())
 
-	return serve(ctx, ln, mount(cfg.url.Path, routes()))
+	s := &server{started: time.Now()}
+	return serve(ctx, ln, mount(cfg.url.Path, s.routes()))
 }
 
 // serve answers requests on ln until ctx is cancelled.
@@ -89,13 +95,13 @@ func mount(base string, h http.Handler) http.Handler {
 	return mux
 }
 
-func routes() http.Handler {
+func (s *server) routes() http.Handler {
 	mux := http.NewServeMux()
 	// root path handler
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, _ *http.Request) {
 		fmt.Fprintln(w, "gonos")
 	})
-	mux.HandleFunc("POST /ws/sonos", handleSOAP)
+	mux.HandleFunc("POST /ws/sonos", s.handleSOAP)
 
 	return http.MaxBytesHandler(mux, maxRequestSize)
 }
