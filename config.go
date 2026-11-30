@@ -1,0 +1,79 @@
+package main
+
+import (
+	"cmp"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/url"
+	"slices"
+	"strings"
+)
+
+const (
+	defaultAddr = ":4554"
+	secretSize  = 32 // bytes
+)
+
+// config holds the settings from the environment.
+type config struct {
+	// public address of gonos, without a trailing slash
+	url         *url.URL
+	subsonicURL *url.URL
+	secret      []byte
+	addr        string
+	logLevel    slog.Level
+}
+
+// loadConfig loads the configuration from the environment using getenv.
+func loadConfig(getenv func(string) string) (config, error) {
+	// Sonos only supports https for callbacks:
+	publicURL, err := parseURL(getenv("GONOS_URL"), "https")
+	if err != nil {
+		return config{}, fmt.Errorf("GONOS_URL: %w", err)
+	}
+	subsonicURL, err := parseURL(getenv("GONOS_SUBSONIC_URL"), "http", "https")
+	if err != nil {
+		return config{}, fmt.Errorf("GONOS_SUBSONIC_URL: %w", err)
+	}
+	secret, err := parseSecret(getenv("GONOS_SECRET"))
+	if err != nil {
+		return config{}, fmt.Errorf("GONOS_SECRET: %w", err)
+	}
+	var level slog.Level
+	if err := level.UnmarshalText([]byte(cmp.Or(getenv("GONOS_LOG_LEVEL"), "info"))); err != nil {
+		return config{}, fmt.Errorf("GONOS_LOG_LEVEL: %w", err)
+	}
+
+	return config{
+		url:         publicURL,
+		subsonicURL: subsonicURL,
+		secret:      secret,
+		addr:        cmp.Or(getenv("GONOS_ADDR"), defaultAddr),
+		logLevel:    level,
+	}, nil
+}
+
+func parseURL(s string, schemes ...string) (*url.URL, error) {
+	u, err := url.Parse(strings.TrimSuffix(s, "/"))
+	if err != nil {
+		return nil, err
+	}
+	if !slices.Contains(schemes, u.Scheme) || u.Host == "" {
+		return nil, fmt.Errorf("want an absolute %s URL, got %q", strings.Join(schemes, " or "), s)
+	}
+	return u, nil
+}
+
+// parseSecret avoids putting the secret value into an error message.
+func parseSecret(s string) ([]byte, error) {
+	if want := hex.EncodedLen(secretSize); len(s) != want {
+		return nil, fmt.Errorf("want %d hex characters, got %d; generate one with `openssl rand -hex %d`", want, len(s), secretSize)
+	}
+	secret, err := hex.DecodeString(s)
+	if err != nil {
+		return nil, errors.New("want hex characters only (0-9, a-f)")
+	}
+	return secret, nil
+}
