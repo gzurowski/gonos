@@ -3,11 +3,13 @@ package main
 import (
 	"bytes"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
 	"strconv"
+	"time"
 )
 
 const (
@@ -60,15 +62,29 @@ var errUnknown = &fault{
 
 // handleSOAP answers POST /ws/sonos, the endpoint for every SMAPI call.
 // It logs the operation, but not the body which contains the token.
-func handleSOAP(w http.ResponseWriter, r *http.Request) {
+func (s *server) handleSOAP(w http.ResponseWriter, r *http.Request) {
 	req, err := readRequest(r.Body)
 	if err != nil {
 		slog.Warn("bad SOAP request", "err", err)
 		writeSOAP(w, http.StatusInternalServerError, errUnknown)
 		return
 	}
-	slog.Warn("unsupported SOAP operation", "op", req.XMLName.Local)
-	writeSOAP(w, http.StatusInternalServerError, errUnknown)
+	resp, err := s.dispatch(req)
+	if err != nil {
+		slog.Warn("SOAP operation failed", "op", req.XMLName.Local, "err", err)
+		writeSOAP(w, http.StatusInternalServerError, errUnknown)
+		return
+	}
+	writeSOAP(w, http.StatusOK, resp)
+}
+
+// dispatch runs the operation that req names and returns its response.
+func (s *server) dispatch(req request) (any, error) {
+	switch req.XMLName.Local {
+	case "getLastUpdate":
+		return s.getLastUpdate(time.Now()), nil
+	}
+	return nil, errors.New("unsupported operation")
 }
 
 // writeSOAP sends v, a response or a fault, in a SOAP envelope.

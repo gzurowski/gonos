@@ -99,6 +99,24 @@ func TestWriteSOAP(t *testing.T) {
 	}
 }
 
+func TestHandleSOAP(t *testing.T) {
+	// Arrange
+	rec := httptest.NewRecorder()
+	body := soapEnvelope(`<getLastUpdate xmlns="http://www.sonos.com/Services/1.1"/>`)
+	req := httptest.NewRequest(http.MethodPost, "/ws/sonos", strings.NewReader(body))
+
+	// Act
+	new(server).routes().ServeHTTP(rec, req)
+
+	// Assert
+	if rec.Code != http.StatusOK {
+		t.Errorf("status %d, want %d", rec.Code, http.StatusOK)
+	}
+	if want := "<getLastUpdateResponse "; !strings.Contains(rec.Body.String(), want) {
+		t.Errorf("body = %s, want it to contain %s", rec.Body, want)
+	}
+}
+
 func TestHandleSOAPRejects(t *testing.T) {
 	tests := []struct {
 		name string
@@ -114,7 +132,7 @@ func TestHandleSOAPRejects(t *testing.T) {
 			req := httptest.NewRequest(http.MethodPost, "/ws/sonos", strings.NewReader(tt.body))
 
 			// Act
-			routes().ServeHTTP(rec, req)
+			new(server).routes().ServeHTTP(rec, req)
 
 			// Assert
 			if rec.Code != http.StatusInternalServerError {
