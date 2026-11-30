@@ -1,6 +1,10 @@
 package main
 
 import (
+	"encoding/xml"
+	"net/http"
+	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -64,5 +68,49 @@ func TestReadRequestRejects(t *testing.T) {
 				t.Error("no error, want one")
 			}
 		})
+	}
+}
+
+func TestWriteSOAP(t *testing.T) {
+	// Arrange
+	rec := httptest.NewRecorder()
+	f := &fault{Code: "Client.ItemNotFound", String: "The requested item does not exist."}
+
+	// Act
+	writeSOAP(rec, http.StatusInternalServerError, f)
+
+	// Assert
+	want := xml.Header +
+		`<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Body>` +
+		`<soap:Fault><faultcode>Client.ItemNotFound</faultcode>` +
+		`<faultstring>The requested item does not exist.</faultstring></soap:Fault>` +
+		`</soap:Body></soap:Envelope>`
+	if got := rec.Body.String(); got != want {
+		t.Errorf("body = %s, want %s", got, want)
+	}
+	if rec.Code != http.StatusInternalServerError {
+		t.Errorf("status %d, want %d", rec.Code, http.StatusInternalServerError)
+	}
+	if got, want := rec.Header().Get("Content-Type"), "text/xml; charset=utf-8"; got != want {
+		t.Errorf("Content-Type = %q, want %q", got, want)
+	}
+	if got, want := rec.Header().Get("Content-Length"), strconv.Itoa(len(want)); got != want {
+		t.Errorf("Content-Length = %q, want %q", got, want)
+	}
+}
+
+func TestWriteSOAPEncodeError(t *testing.T) {
+	// Arrange
+	rec := httptest.NewRecorder()
+
+	// Act
+	writeSOAP(rec, http.StatusOK, make(chan int))
+
+	// Assert
+	if rec.Code != http.StatusInternalServerError {
+		t.Errorf("status %d, want %d", rec.Code, http.StatusInternalServerError)
+	}
+	if strings.Contains(rec.Body.String(), "Envelope") {
+		t.Errorf("body = %q, want no envelope", rec.Body)
 	}
 }
