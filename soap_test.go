@@ -99,6 +99,34 @@ func TestWriteSOAP(t *testing.T) {
 	}
 }
 
+func TestHandleSOAPRejects(t *testing.T) {
+	tests := []struct {
+		name string
+		body string
+	}{
+		{"not SOAP", "hello"},
+		{"unknown operation", soapEnvelope(`<getNothing/>`)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodPost, "/ws/sonos", strings.NewReader(tt.body))
+
+			// Act
+			routes().ServeHTTP(rec, req)
+
+			// Assert
+			if rec.Code != http.StatusInternalServerError {
+				t.Errorf("status %d, want %d", rec.Code, http.StatusInternalServerError)
+			}
+			if want := "<faultcode>Server.ServiceUnknownError</faultcode>"; !strings.Contains(rec.Body.String(), want) {
+				t.Errorf("body = %s, want it to contain %s", rec.Body, want)
+			}
+		})
+	}
+}
+
 func TestWriteSOAPEncodeError(t *testing.T) {
 	// Arrange
 	rec := httptest.NewRecorder()

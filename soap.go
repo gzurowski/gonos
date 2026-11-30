@@ -51,6 +51,26 @@ func (f *fault) Error() string {
 	return f.Code + ": " + f.String
 }
 
+// errUnknown is a generic SOAP fault for unknown errors.
+// The actual errors are logged but not exposed to the caller.
+var errUnknown = &fault{
+	Code:   "Server.ServiceUnknownError",
+	String: "An unknown error occurred.",
+}
+
+// handleSOAP answers POST /ws/sonos, the endpoint for every SMAPI call.
+// It logs the operation, but not the body which contains the token.
+func handleSOAP(w http.ResponseWriter, r *http.Request) {
+	req, err := readRequest(r.Body)
+	if err != nil {
+		slog.Warn("bad SOAP request", "err", err)
+		writeSOAP(w, http.StatusInternalServerError, errUnknown)
+		return
+	}
+	slog.Warn("unsupported SOAP operation", "op", req.XMLName.Local)
+	writeSOAP(w, http.StatusInternalServerError, errUnknown)
+}
+
 // writeSOAP sends v, a response or a fault, in a SOAP envelope.
 func writeSOAP(w http.ResponseWriter, status int, v any) {
 	var buf bytes.Buffer

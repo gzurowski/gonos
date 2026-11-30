@@ -15,6 +15,9 @@ import (
 // Docker sends SIGKILL after 10 seconds, so shutdown has to finish sooner.
 const shutdownGrace = 5 * time.Second
 
+// maxRequestSize is the maximum size of a request body.
+const maxRequestSize = 64 << 10 // 64 KiB
+
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 
@@ -92,5 +95,7 @@ func routes() http.Handler {
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, _ *http.Request) {
 		fmt.Fprintln(w, "gonos")
 	})
-	return mux
+	mux.HandleFunc("POST /ws/sonos", handleSOAP)
+
+	return http.MaxBytesHandler(mux, maxRequestSize)
 }
