@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -15,6 +16,10 @@ const (
 	defaultAddr = ":4554"
 	secretSize  = 32 // bytes
 )
+
+// The base path becomes a ServeMux pattern and part of every URL sent to Sonos,
+// so only characters without a special meaning in either are allowed.
+var validBasePath = regexp.MustCompile(`^(/[A-Za-z0-9_-]+)*$`)
 
 // config holds the settings from the environment.
 type config struct {
@@ -32,6 +37,9 @@ func loadConfig(getenv func(string) string) (config, error) {
 	publicURL, err := parseURL(getenv("GONOS_URL"), "https")
 	if err != nil {
 		return config{}, fmt.Errorf("GONOS_URL: %w", err)
+	}
+	if p := publicURL.EscapedPath(); !validBasePath.MatchString(p) {
+		return config{}, fmt.Errorf("GONOS_URL: path %q may only contain letters, digits, - and _", p)
 	}
 	subsonicURL, err := parseURL(getenv("GONOS_SUBSONIC_URL"), "http", "https")
 	if err != nil {

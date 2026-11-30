@@ -34,6 +34,50 @@ func TestRoutes(t *testing.T) {
 	}
 }
 
+func TestMount(t *testing.T) {
+	tests := []struct {
+		name string
+		base string
+		path string
+		want int
+	}{
+		{"no base path", "", "/", http.StatusOK},
+		{"below base path", "/music", "/music/", http.StatusOK},
+		{"unknown path below base path", "/music", "/music/nope", http.StatusNotFound},
+		{"outside base path", "/music", "/", http.StatusNotFound},
+		{"other first segment", "/music", "/musical/", http.StatusNotFound},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := mount(tt.base, routes())
+			rec := httptest.NewRecorder()
+
+			// Act
+			h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, tt.path, nil))
+
+			// Assert
+			if rec.Code != tt.want {
+				t.Errorf("GET %s: status %d, want %d", tt.path, rec.Code, tt.want)
+			}
+		})
+	}
+}
+
+func TestMountRedirectStaysBelowBasePath(t *testing.T) {
+	// Arrange
+	h := mount("/music", routes())
+	rec := httptest.NewRecorder()
+
+	// Act
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/music", nil))
+
+	// Assert
+	if got, want := rec.Header().Get("Location"), "/music/"; got != want {
+		t.Errorf("Location = %q, want %q", got, want)
+	}
+}
+
 func TestServeStopsOnCancel(t *testing.T) {
 	// Arrange
 	ln, err := net.Listen("tcp", "127.0.0.1:0")

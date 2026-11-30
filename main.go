@@ -43,7 +43,7 @@ func run(ctx context.Context, getenv func(string) string) error {
 	}
 	slog.Info("listening", "addr", ln.Addr().String(), "url", cfg.url.String())
 
-	return serve(ctx, ln, routes())
+	return serve(ctx, ln, mount(cfg.url.Path, routes()))
 }
 
 // serve answers requests on ln until ctx is cancelled.
@@ -72,6 +72,18 @@ func serve(ctx context.Context, ln net.Listener, h http.Handler) error {
 		return fmt.Errorf("shutdown: %w", err)
 	}
 	return nil
+}
+
+// mount serves h below base, the path of the public URL.
+func mount(base string, h http.Handler) http.Handler {
+	if base == "" {
+		return h
+	}
+	// A mux instead of a bare StripPrefix: it matches whole path segments
+	// and redirects /music to /music/, not to /.
+	mux := http.NewServeMux()
+	mux.Handle(base+"/", http.StripPrefix(base, h))
+	return mux
 }
 
 func routes() http.Handler {
