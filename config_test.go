@@ -79,7 +79,11 @@ func TestLoadConfigRejects(t *testing.T) {
 		{"url with space in path", "GONOS_URL", "https://gonos.example.com/my%20music"},
 		{"url with wildcard in path", "GONOS_URL", "https://gonos.example.com/{id}"},
 		{"url with empty path segment", "GONOS_URL", "https://gonos.example.com/a//b"},
+		{"url with query", "GONOS_URL", "https://gonos.example.com/music?x=1"},
+		{"url with empty query", "GONOS_URL", "https://gonos.example.com/music?"},
+		{"url with fragment", "GONOS_URL", "https://gonos.example.com/music#top"},
 		{"ftp subsonic url", "GONOS_SUBSONIC_URL", "ftp://navidrome"},
+		{"subsonic url with password", "GONOS_SUBSONIC_URL", "http://admin:hunter2@navidrome:4533"},
 		{"short secret", "GONOS_SECRET", strings.Repeat("0f", secretSize-1)},
 		{"non-hex secret", "GONOS_SECRET", strings.Repeat("xy", secretSize)},
 		{"unknown log level", "GONOS_LOG_LEVEL", "loud"},
@@ -113,6 +117,27 @@ func TestLoadConfigKeepsSecretOutOfErrors(t *testing.T) {
 		// Assert
 		if err == nil || strings.Contains(err.Error(), secret) {
 			t.Errorf("error = %v, want one that does not contain the secret", err)
+		}
+	}
+}
+
+func TestLoadConfigKeepsPasswordOutOfErrors(t *testing.T) {
+	urls := []string{
+		"http://admin:hunter2@navidrome:4533",
+		"admin:hunter2@navidrome:4533",        // no scheme
+		"http://admin:hunter2@navidrome:port", // does not parse
+	}
+	for _, u := range urls {
+		// Arrange
+		vars := validEnv()
+		vars["GONOS_SUBSONIC_URL"] = u
+
+		// Act
+		_, err := loadConfig(lookup(vars))
+
+		// Assert
+		if err == nil || strings.Contains(err.Error(), "hunter2") {
+			t.Errorf("error = %v, want one that does not contain the password", err)
 		}
 	}
 }

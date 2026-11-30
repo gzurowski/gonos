@@ -63,13 +63,21 @@ func loadConfig(getenv func(string) string) (config, error) {
 	}, nil
 }
 
+// parseURL avoids putting the value into an error message: it may contain a password.
 func parseURL(s string, schemes ...string) (*url.URL, error) {
 	u, err := url.Parse(strings.TrimSuffix(s, "/"))
 	if err != nil {
-		return nil, err
+		// err quotes the whole value, so it is not passed on.
+		return nil, errors.New("want a valid URL")
 	}
 	if !slices.Contains(schemes, u.Scheme) || u.Host == "" {
-		return nil, fmt.Errorf("want an absolute %s URL, got %q", strings.Join(schemes, " or "), s)
+		return nil, fmt.Errorf("want an absolute %s URL", strings.Join(schemes, " or "))
+	}
+	if u.User != nil {
+		return nil, errors.New("want a URL without user name and password")
+	}
+	if u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
+		return nil, errors.New("want a URL without query and fragment")
 	}
 	return u, nil
 }
