@@ -1,0 +1,176 @@
+package main
+
+import (
+	"context"
+	"crypto/md5"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"time"
+)
+
+const (
+	// subsonicAPIVersion is the version of the Subsonic API used.
+	//
+	// See: https://opensubsonic.github.io/docs/subsonic-versions/
+	subsonicAPIVersion = "1.16.1"
+	subsonicClientName = "gonos"
+
+	// subsonicTimeout is the maximum duration of an API call.
+	subsonicTimeout = 30 * time.Second
+
+	// subsonicMaxResponseSize is the maximum size of an API response.
+	subsonicMaxResponseSize = 32 << 20 // 32 MiB
+)
+
+// credentials is a Subsonic login without the password.
+// The server accepts the hash and its salt in place of the password.
+//
+// See: https://opensubsonic.github.io/docs/api-reference/#authentication
+type credentials struct {
+	user string
+	hash string // sent as t: hex MD5 of password + salt
+	salt string // sent as s
+}
+
+// newCredentials hashes the password with a new salt,
+// so that the password itself does not have to be kept.
+func newCredentials(user, password string) credentials {
+	salt := rand.Text()
+	return credentials{
+		user: user,
+		hash: passwordHash(password, salt),
+		salt: salt,
+	}
+}
+
+// passwordHash uses MD5 because the Subsonic API prescribes it.
+func passwordHash(password, salt string) string {
+	sum := md5.Sum([]byte(password + salt))
+	return hex.EncodeToString(sum[:])
+}
+
+// query returns the parameters that every API call carries.
+func (c credentials) query() url.Values {
+	return url.Values{
+		"u": {c.user},
+		"t": {c.hash},
+		"s": {c.salt},
+		"v": {subsonicAPIVersion},
+		"c": {subsonicClientName},
+		"f": {"json"},
+	}
+}
+
+// subsonicResponse is the content of an API response.
+//
+// See: https://opensubsonic.github.io/docs/responses/subsonic-response/
+type subsonicResponse struct {
+	Status string         `json:"status"`
+	Error  *subsonicError `json:"error"`
+}
+
+// subsonicError is an error reported by the Subsonic server.
+//
+// See: https://opensubsonic.github.io/docs/responses/error/
+type subsonicError struct {
+	Code    int    `json:"code"`
+	Message string `json:"message"`
+}
+
+func (e *subsonicError) Error() string {
+	return fmt.Sprintf("error %d: %s", e.Code, e.Message)
+}
+
+// subsonicClient calls the Subsonic API of one server.
+type subsonicClient struct {
+	base       *url.URL
+	httpClient *http.Client
+}
+
+func newSubsonicClient(base *url.URL) *subsonicClient {
+	return &subsonicClient{
+		base: base,
+		httpClient: &http.Client{
+			CheckRedirect: func(*http.Request, []*http.Request) error {
+				// Do not follow redirects: the URL contains credentials.
+				return http.ErrUseLastResponse
+			},
+		},
+	}
+}
+
+// ping checks that the server accepts creds.
+//
+// See: https://opensubsonic.github.io/docs/endpoints/ping/
+func (c *subsonicClient) ping(ctx context.Context, creds credentials) error {
+	_, err := c.get(ctx, creds, "ping")
+	return err
+}
+
+// get calls an API endpoint as the user in creds.
+func (c *subsonicClient) get(ctx context.Context, creds credentials, endpoint string) (*subsonicResponse, error) {
+	resp, err := c.do(ctx, creds, endpoint)
+	if err != nil {
+		return nil, fmt.Errorf("subsonic %s: %w", endpoint, err)
+	}
+	return resp, nil
+}
+
+func (c *subsonicClient) do(ctx context.Context, creds credentials, endpoint string) (*subsonicResponse, error) {
+	ctx, cancel := context.WithTimeout(ctx, subsonicTimeout)
+	defer cancel()
+
+	// JoinPath returns a copy: the base URL is shared by all requests.
+	u := c.base.JoinPath("rest", endpoint)
+	u.RawQuery = creds.query().Encode()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+	if err != nil {
+		return nil, withoutURL(err)
+	}
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return nil, withoutURL(err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("HTTP status %s", resp.Status)
+	}
+	// Reading up to the end lets the connection be reused.
+	data, err := io.ReadAll(io.LimitReader(resp.Body, subsonicMaxResponseSize+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > subsonicMaxResponseSize {
+		return nil, fmt.Errorf("response exceeds %d bytes", subsonicMaxResponseSize)
+	}
+	var body struct {
+		Response subsonicResponse `json:"subsonic-response"`
+	}
+	if err := json.Unmarshal(data, &body); err != nil {
+		return nil, fmt.Errorf("decode response: %w", err)
+	}
+	if e := body.Response.Error; e != nil {
+		return nil, e
+	}
+	if s := body.Response.Status; s != "ok" {
+		return nil, fmt.Errorf("status %q, want \"ok\"", s)
+	}
+	return &body.Response, nil
+}
+
+// withoutURL removes the request URL from an error of net/http.
+// The URL holds the credentials, and errors end up in the log.
+func withoutURL(err error) error {
+	urlErr, ok := errors.AsType[*url.Error](err)
+	if !ok {
+		return err
+	}
+	return urlErr.Err
+}
