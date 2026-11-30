@@ -102,6 +102,7 @@ func (s *server) routes() http.Handler {
 		fmt.Fprintln(w, "gonos")
 	})
 	mux.HandleFunc("POST /ws/sonos", s.handleSOAP)
+	mux.HandleFunc("GET /login", s.handleLoginPage)
 
 	return http.MaxBytesHandler(mux, maxRequestSize)
 }
