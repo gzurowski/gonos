@@ -12,31 +12,36 @@ import (
 	"time"
 )
 
-const (
-	addr = ":4554"
-
-	// Docker sends SIGKILL after 10 seconds, so shutdown has to finish sooner.
-	shutdownGrace = 5 * time.Second
-)
+// Docker sends SIGKILL after 10 seconds, so shutdown has to finish sooner.
+const shutdownGrace = 5 * time.Second
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 
 	context.AfterFunc(ctx, stop)
 
-	if err := run(ctx); err != nil {
+	if err := run(ctx, os.Getenv); err != nil {
 		slog.Error("Gonos stopped", "err", err)
 		os.Exit(1)
 	}
 }
 
 // run is main without os.Exit
-func run(ctx context.Context) error {
-	ln, err := net.Listen("tcp", addr)
+func run(ctx context.Context, getenv func(string) string) error {
+	var level slog.LevelVar
+	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: &level})))
+
+	cfg, err := loadConfig(getenv)
 	if err != nil {
 		return err
 	}
-	slog.Info("listening", "addr", ln.Addr().String())
+	level.Set(cfg.logLevel)
+
+	ln, err := net.Listen("tcp", cfg.addr)
+	if err != nil {
+		return err
+	}
+	slog.Info("listening", "addr", ln.Addr().String(), "url", cfg.url.String())
 
 	return serve(ctx, ln, routes())
 }
