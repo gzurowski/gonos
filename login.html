@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>gonos: link your account</title>
+  <style>
+    body { font: 16px/1.4 system-ui, sans-serif; max-width: 22rem; margin: 3rem auto; padding: 0 1rem; }
+    label { display: block; margin-top: 1rem; }
+    input, button { display: block; box-sizing: border-box; width: 100%; margin-top: .25rem; padding: .6rem; font: inherit; }
+    button { margin-top: 1.5rem; }
+  </style>
+</head>
+<body>
+  <h1>gonos</h1>
+  <p>Log in to your Subsonic server to link it to Sonos.</p>
+  <form method="post">
+    <label for="username">Username</label>
+    <input id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus>
+    <label for="password">Password</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required>
+    <button>Link account</button>
+  </form>
+</body>
+</html>
