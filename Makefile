@@ -1,7 +1,7 @@
-.PHONY: build run test vet
+.PHONY: build run test vet clean
 
 build:
-	go build -o gonos .
+	go build -o dist/gonos .
 
 run:
 	go run .
@@ -11,3 +11,6 @@ test:
 
 vet:
 	go vet ./...
+
+clean:
+	rm -rf dist
