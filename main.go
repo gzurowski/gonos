@@ -24,7 +24,22 @@ type server struct {
 	started   time.Time
 	url       *url.URL
 	subsonic  *subsonicClient
+	tokens    *tokenSealer
 	linkCodes linkCodes
+}
+
+// newServer returns a server for the given configuration.
+func newServer(cfg config) (*server, error) {
+	tokens, err := newTokenSealer(cfg.secret)
+	if err != nil {
+		return nil, fmt.Errorf("create token sealer: %w", err)
+	}
+	return &server{
+		started:  time.Now(),
+		url:      cfg.url,
+		subsonic: newSubsonicClient(cfg.subsonicURL),
+		tokens:   tokens,
+	}, nil
 }
 
 func main() {
@@ -49,17 +64,17 @@ func run(ctx context.Context, getenv func(string) string) error {
 	}
 	level.Set(cfg.logLevel)
 
+	s, err := newServer(cfg)
+	if err != nil {
+		return err
+	}
+
 	ln, err := net.Listen("tcp", cfg.addr)
 	if err != nil {
 		return err
 	}
 	slog.Info("listening", "addr", ln.Addr().String(), "url", cfg.url.String())
 
-	s := &server{
-		started:  time.Now(),
-		url:      cfg.url,
-		subsonic: newSubsonicClient(cfg.subsonicURL),
-	}
 	return serve(ctx, ln, mount(cfg.url.Path, s.routes()))
 }
 
