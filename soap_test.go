@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -161,6 +162,45 @@ func TestHandleSOAPGetMetadata(t *testing.T) {
 			want := "<getMetadataResult><index>1</index><count>2</count><total>" + strconv.Itoa(len(rootMenu)) + "</total>"
 			if !strings.Contains(rec.Body.String(), want) {
 				t.Errorf("body = %s, want it to contain %s", rec.Body, want)
+			}
+		})
+	}
+}
+
+func TestHandleSOAPAddsToRequestLine(t *testing.T) {
+	getPage := getMetadataRequest("root", 0, 100)
+	tests := []struct {
+		name          string
+		body          string
+		authorization string // the HTTP header
+		want          string // where the token was found
+	}{
+		{"token in the SOAP header", soapEnvelopeWithToken(storedToken, getPage), "", "soap_header"},
+		{"token in Authorization", soapEnvelope(getPage), "Bearer " + storedToken, "authorization"},
+		{"token in both", soapEnvelopeWithToken(storedToken, getPage), "Bearer " + storedToken, "soap_header"},
+		{"no token", soapEnvelope(getPage), "", "none"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			var buf bytes.Buffer
+			s := &server{tokens: newTestTokenSealer(t, 1)}
+			h := logRequests(newTestLogger(&buf), s.routes())
+			req := httptest.NewRequest(http.MethodPost, "/ws/sonos", strings.NewReader(tt.body))
+			if tt.authorization != "" {
+				req.Header.Set("Authorization", tt.authorization)
+			}
+
+			// Act
+			h.ServeHTTP(httptest.NewRecorder(), req)
+
+			// Assert
+			line := buf.String()
+			if want := " op=getMetadata token_from=" + tt.want + "\n"; !strings.HasSuffix(line, want) {
+				t.Errorf("log line = %s, want it to end with %q", line, want)
+			}
+			if strings.Contains(line, storedToken) {
+				t.Errorf("log line = %s, want it without the token", line)
 			}
 		})
 	}
