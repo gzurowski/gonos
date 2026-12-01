@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -121,6 +122,69 @@ func TestPingRejects(t *testing.T) {
 				t.Errorf("error = %v, want Subsonic error code %d", err, tt.wantCode)
 			}
 		})
+	}
+}
+
+func TestArtists(t *testing.T) {
+	tests := []struct {
+		name    string
+		artists string // the result in the response
+		want    []artist
+	}{
+		{
+			"two indexes",
+			`{"ignoredArticles":"The","index":[` +
+				`{"name":"C","artist":[{"id":"16","name":"CARNÚN","coverArt":"ar-16","albumCount":1},{"id":"27","name":"Chi.Otic"}]},` +
+				`{"name":"I","artist":[{"id":"13","name":"IOK-1"}]}]}`,
+			[]artist{{ID: "16", Name: "CARNÚN"}, {ID: "27", Name: "Chi.Otic"}, {ID: "13", Name: "IOK-1"}},
+		},
+		{"empty library", `{"ignoredArticles":"The"}`, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			var gotPath string
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				gotPath = r.URL.Path
+				io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","artists":`+tt.artists+`}}`)
+			}))
+			defer srv.Close()
+			c := newTestSubsonicClient(t, srv.URL)
+
+			// Act
+			got, err := c.artists(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"})
+
+			// Assert
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := "/rest/getArtists"; gotPath != want {
+				t.Errorf("path = %q, want %q", gotPath, want)
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("artists = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestArtistsError(t *testing.T) {
+	// Arrange: the password changed after the login
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		io.WriteString(w, `{"subsonic-response":{"status":"failed","version":"1.16.1","error":{"code":40,"message":"Wrong username or password"}}}`)
+	}))
+	defer srv.Close()
+	c := newTestSubsonicClient(t, srv.URL)
+
+	// Act
+	got, err := c.artists(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"})
+
+	// Assert: the caller can still read the error code
+	if e, ok := errors.AsType[*subsonicError](err); !ok || e.Code != codeWrongCredentials {
+		t.Errorf("error = %v, want Subsonic error code %d", err, codeWrongCredentials)
+	}
+	if got != nil {
+		t.Errorf("artists = %v, want none", got)
 	}
 }
 

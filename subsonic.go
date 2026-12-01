@@ -68,11 +68,30 @@ func (c credentials) query() url.Values {
 }
 
 // subsonicResponse is the content of an API response.
+// Besides the status, it holds the result of the endpoint that was called.
 //
 // See: https://opensubsonic.github.io/docs/responses/subsonic-response/
 type subsonicResponse struct {
 	Status string         `json:"status"`
 	Error  *subsonicError `json:"error"`
+
+	// Artists is the result of getArtists. The server puts the artists in groups,
+	// one for each index such as "C".
+	//
+	// See: https://opensubsonic.github.io/docs/responses/artistsid3/
+	Artists struct {
+		Index []struct {
+			Artist []artist `json:"artist"`
+		} `json:"index"`
+	} `json:"artists"`
+}
+
+// artist is an artist in the music library.
+//
+// See: https://opensubsonic.github.io/docs/responses/artistid3/
+type artist struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }
 
 // subsonicError is an error reported by the Subsonic server.
@@ -114,6 +133,21 @@ func newSubsonicClient(base *url.URL) *subsonicClient {
 func (c *subsonicClient) ping(ctx context.Context, creds credentials) error {
 	_, err := c.get(ctx, creds, "ping")
 	return err
+}
+
+// artists returns all artists as one list, in the order of the server.
+//
+// See: https://opensubsonic.github.io/docs/endpoints/getartists/
+func (c *subsonicClient) artists(ctx context.Context, creds credentials) ([]artist, error) {
+	resp, err := c.get(ctx, creds, "getArtists")
+	if err != nil {
+		return nil, err
+	}
+	var all []artist
+	for _, index := range resp.Artists.Index {
+		all = append(all, index.Artist...)
+	}
+	return all, nil
 }
 
 // get calls an API endpoint as the user in creds.
