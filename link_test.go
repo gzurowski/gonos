@@ -26,6 +26,36 @@ func TestLinkCodesCreate(t *testing.T) {
 	}
 }
 
+func TestLinkCodesPending(t *testing.T) {
+	// Arrange
+	var lc linkCodes
+	waiting := lc.create()
+	bound := lc.create()
+	lc.bind(bound, "token")
+
+	tests := []struct {
+		name string
+		code string
+		want bool
+	}{
+		{"waiting for its login", waiting, true},
+		{"bound to a token", bound, false},
+		{"unknown", "unknown", false},
+		{"empty", "", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			got := lc.pending(tt.code)
+
+			// Assert
+			if got != tt.want {
+				t.Errorf("pending = %t, want %t", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestLinkCodesBind(t *testing.T) {
 	// Arrange
 	var lc linkCodes
