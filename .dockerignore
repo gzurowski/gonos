@@ -1,0 +1,7 @@
+# Allow-list: only what the build needs enters the build context,
+# so a local .env or the Git history can never end up in an image layer.
+# A new embedded file has to be added here.
+*
+!go.mod
+!**/*.go
+!login.html
