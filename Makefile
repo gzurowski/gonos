@@ -1,4 +1,4 @@
-.PHONY: build run test vet clean
+.PHONY: build run test vet image clean
 
 build:
 	go build -o dist/gonos .
@@ -11,6 +11,9 @@ test:
 
 vet:
 	go vet ./...
+
+image:
+	docker build -t gonos .
 
 clean:
 	rm -rf dist
