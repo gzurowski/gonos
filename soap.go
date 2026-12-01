@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/xml"
 	"errors"
 	"fmt"
@@ -18,8 +19,12 @@ const (
 )
 
 // envelope is a SOAP 1.1 request as sent by Sonos.
+// The header holds more than the token, but gonos reads nothing else from it.
+//
+// See: https://docs.sonos.com/docs/soap-requests-and-responses
 type envelope struct {
 	XMLName xml.Name `xml:"http://schemas.xmlsoap.org/soap/envelope/ Envelope"`
+	Token   string   `xml:"Header>credentials>loginToken>token"`
 	Body    struct {
 		Requests []request `xml:",any"`
 	} `xml:"Body"`
@@ -32,16 +37,17 @@ type request struct {
 	LinkCode string `xml:"linkCode"`
 }
 
-// readRequest decodes a SOAP envelope and returns the single request in its body.
-func readRequest(r io.Reader) (request, error) {
+// readRequest decodes a SOAP envelope. It returns the single request in the body
+// and the token in the header, which is empty if the header has none.
+func readRequest(r io.Reader) (request, string, error) {
 	var env envelope
 	if err := xml.NewDecoder(r).Decode(&env); err != nil {
-		return request{}, fmt.Errorf("decode SOAP envelope: %w", err)
+		return request{}, "", fmt.Errorf("decode SOAP envelope: %w", err)
 	}
 	if n := len(env.Body.Requests); n != 1 {
-		return request{}, fmt.Errorf("SOAP body has %d requests, want 1", n)
+		return request{}, "", fmt.Errorf("SOAP body has %d requests, want 1", n)
 	}
-	return env.Body.Requests[0], nil
+	return env.Body.Requests[0], env.Token, nil
 }
 
 // fault is a SOAP fault. It is also an error, so an operation can return one.
@@ -82,16 +88,32 @@ var errNotLinked = &fault{
 	Detail: &faultDetail{SonosError: 5, ExceptionInfo: "NOT_LINKED_RETRY"},
 }
 
+// errLoginUnsupported is the fault for a request without a token.
+// The Sonos docs name no fault for this case. This is the one that Bonob sends.
+var errLoginUnsupported = &fault{
+	Code:   "Client.LoginUnsupported",
+	String: "Missing credentials.",
+}
+
+// errLoginUnauthorized is the fault for a token that gonos does not accept.
+//
+// See: https://docs.sonos.com/docs/use-authentication-tokens
+var errLoginUnauthorized = &fault{
+	Code:   "Client.LoginUnauthorized",
+	String: "Failed to authenticate. Reauthorize the account in the Sonos app.",
+}
+
 // handleSOAP answers POST /ws/sonos, the endpoint for every SMAPI call.
 // It logs the operation, but not the body which contains the token.
 func (s *server) handleSOAP(w http.ResponseWriter, r *http.Request) {
-	req, err := readRequest(r.Body)
+	req, token, err := readRequest(r.Body)
 	if err != nil {
 		slog.Warn("bad SOAP request", "err", err)
 		writeSOAP(w, http.StatusInternalServerError, errUnknown)
 		return
 	}
-	resp, err := s.dispatch(req)
+	// Sonos puts the token in the SOAP header. The Authorization header is the fallback.
+	resp, err := s.dispatch(req, cmp.Or(token, bearerToken(r)))
 	if f, ok := errors.AsType[*fault](err); ok {
 		// The operation chose this fault as its answer, so it is sent as it is.
 		slog.Debug("SOAP fault", "op", req.XMLName.Local, "code", f.Code)
@@ -108,7 +130,9 @@ func (s *server) handleSOAP(w http.ResponseWriter, r *http.Request) {
 
 // dispatch runs the operation that req names and returns its response.
 // An error that is a fault is sent to Sonos. Any other error is only logged.
-func (s *server) dispatch(req request) (any, error) {
+func (s *server) dispatch(req request, token string) (any, error) {
+	// These operations run without a token. The first two link the account,
+	// and getLastUpdate returns no user data.
 	switch req.XMLName.Local {
 	case "getAppLink":
 		return s.getAppLink(), nil
@@ -116,6 +140,10 @@ func (s *server) dispatch(req request) (any, error) {
 		return s.getDeviceAuthToken(req.LinkCode)
 	case "getLastUpdate":
 		return s.getLastUpdate(time.Now()), nil
+	}
+	// Every other operation needs a token, also one that gonos does not know.
+	if _, err := s.authorize(token); err != nil {
+		return nil, err
 	}
 	return nil, errors.New("unsupported operation")
 }
