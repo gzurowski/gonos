@@ -2,6 +2,8 @@ package main
 
 import (
 	"encoding/xml"
+	"errors"
+	"strings"
 	"testing"
 	"time"
 )
@@ -41,6 +43,108 @@ func TestGetAppLink(t *testing.T) {
 			}
 			if got := s.url.String(); got != tt.url {
 				t.Errorf("public URL = %q after the call, want %q", got, tt.url)
+			}
+		})
+	}
+}
+
+func TestGetDeviceAuthToken(t *testing.T) {
+	// Arrange: bob has logged in with the link code
+	s := &server{tokens: newTestTokenSealer(t, 1)}
+	code := s.linkCodes.create()
+	s.linkCodes.bind(code, storedToken)
+
+	// Act
+	resp, err := s.getDeviceAuthToken(code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := xml.Marshal(resp)
+
+	// Assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `<getDeviceAuthTokenResponse xmlns="http://www.sonos.com/Services/1.1"><getDeviceAuthTokenResult>` +
+		`<authToken>` + storedToken + `</authToken><privateKey>alwaysReauthenticate</privateKey>` +
+		// The hash is the SHA-256 of "bob".
+		`<userInfo><userIdHashCode>81b637d8fcd2c6da6359e6963113a1170de795e4b725b84d1e0b4cfd9ec58ce9</userIdHashCode>` +
+		`<nickname>bob</nickname></userInfo>` +
+		`</getDeviceAuthTokenResult></getDeviceAuthTokenResponse>`
+	if string(got) != want {
+		t.Errorf("response = %s, want %s", got, want)
+	}
+}
+
+func TestGetDeviceAuthTokenNotLinked(t *testing.T) {
+	// Arrange
+	s := &server{tokens: newTestTokenSealer(t, 1)}
+	pending := s.linkCodes.create()
+	used := s.linkCodes.create()
+	s.linkCodes.bind(used, storedToken)
+	if _, err := s.getDeviceAuthToken(used); err != nil {
+		t.Fatal(err)
+	}
+
+	tests := []struct {
+		name string
+		code string
+	}{
+		{"no login yet", pending},
+		{"token already handed out", used},
+		{"unknown code", "abc"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			_, err := s.getDeviceAuthToken(tt.code)
+
+			// Assert
+			if !errors.Is(err, errNotLinked) {
+				t.Errorf("err = %v, want %v", err, errNotLinked)
+			}
+		})
+	}
+}
+
+func TestGetDeviceAuthTokenBadToken(t *testing.T) {
+	// Arrange
+	s := &server{tokens: newTestTokenSealer(t, 1)}
+	code := s.linkCodes.create()
+	s.linkCodes.bind(code, "not a token")
+
+	// Act
+	_, err := s.getDeviceAuthToken(code)
+
+	// Assert
+	if err == nil {
+		t.Fatal("no error, want one")
+	}
+	if _, ok := errors.AsType[*fault](err); ok {
+		t.Errorf("err = %v is a fault, want an error that Sonos does not see", err)
+	}
+}
+
+func TestNickname(t *testing.T) {
+	tests := []struct {
+		name string
+		user string
+		want string
+	}{
+		{"short", "bob", "bob"},
+		{"at the limit", strings.Repeat("a", 32), strings.Repeat("a", 32)},
+		{"too long", strings.Repeat("a", 33), strings.Repeat("a", 32)},
+		// The limit counts characters, and an é takes two bytes.
+		{"too long, two bytes per character", strings.Repeat("é", 33), strings.Repeat("é", 32)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			got := nickname(tt.user)
+
+			// Assert
+			if got != tt.want {
+				t.Errorf("nickname = %q, want %q", got, tt.want)
 			}
 		})
 	}

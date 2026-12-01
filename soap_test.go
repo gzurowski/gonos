@@ -99,6 +99,24 @@ func TestWriteSOAP(t *testing.T) {
 	}
 }
 
+func TestNotLinkedFault(t *testing.T) {
+	// Act
+	got, err := xml.Marshal(errNotLinked)
+
+	// Assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `<soap:Fault><faultcode>Client.NOT_LINKED_RETRY</faultcode>` +
+		`<faultstring>No login with this link code yet.</faultstring><detail>` +
+		`<SonosError xmlns="http://www.sonos.com/Services/1.1">5</SonosError>` +
+		`<ExceptionInfo xmlns="http://www.sonos.com/Services/1.1">NOT_LINKED_RETRY</ExceptionInfo>` +
+		`</detail></soap:Fault>`
+	if string(got) != want {
+		t.Errorf("fault = %s, want %s", got, want)
+	}
+}
+
 func TestHandleSOAP(t *testing.T) {
 	tests := []struct {
 		name string
@@ -126,6 +144,38 @@ func TestHandleSOAP(t *testing.T) {
 				t.Errorf("body = %s, want it to contain %s", rec.Body, tt.want)
 			}
 		})
+	}
+}
+
+func TestHandleSOAPGetDeviceAuthToken(t *testing.T) {
+	// Arrange
+	s := &server{tokens: newTestTokenSealer(t, 1)}
+	code := s.linkCodes.create()
+	body := soapEnvelope(`<getDeviceAuthToken xmlns="http://www.sonos.com/Services/1.1">` +
+		`<householdId>Sonos_1</householdId><linkCode>` + code + `</linkCode></getDeviceAuthToken>`)
+	post := func() *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		s.routes().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/ws/sonos", strings.NewReader(body)))
+		return rec
+	}
+
+	// Act: Sonos asks before the login and after it
+	early := post()
+	s.linkCodes.bind(code, storedToken)
+	linked := post()
+
+	// Assert
+	if early.Code != http.StatusInternalServerError {
+		t.Errorf("before the login: status %d, want %d", early.Code, http.StatusInternalServerError)
+	}
+	if want := "<faultcode>Client.NOT_LINKED_RETRY</faultcode>"; !strings.Contains(early.Body.String(), want) {
+		t.Errorf("before the login: body = %s, want it to contain %s", early.Body, want)
+	}
+	if linked.Code != http.StatusOK {
+		t.Errorf("after the login: status %d, want %d", linked.Code, http.StatusOK)
+	}
+	if want := "<authToken>" + storedToken + "</authToken>"; !strings.Contains(linked.Body.String(), want) {
+		t.Errorf("after the login: body = %s, want it to contain %s", linked.Body, want)
 	}
 }
 
