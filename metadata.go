@@ -1,6 +1,10 @@
 package main
 
-import "encoding/xml"
+import (
+	"encoding/xml"
+
+	"github.com/gzurowski/gonos/internal/smapi"
+)
 
 // itemType tells the Sonos app what an item is and how to show it.
 //
@@ -61,7 +65,7 @@ var rootMenu = []mediaCollection{
 // See: https://docs.sonos.com/docs/getmetadata
 func getMetadata(id string, index, count int) (getMetadataResponse, error) {
 	if id != "root" { // the ID that Sonos sends for the top level
-		return getMetadataResponse{}, errItemNotFound
+		return getMetadataResponse{}, smapi.ErrItemNotFound
 	}
 	return getMetadataResponse{Result: page(rootMenu, index, count)}, nil
 }

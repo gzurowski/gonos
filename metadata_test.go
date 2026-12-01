@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strconv"
 	"testing"
+
+	"github.com/gzurowski/gonos/internal/smapi"
 )
 
 func TestGetMetadataRoot(t *testing.T) {
@@ -46,8 +48,8 @@ func TestGetMetadataRejects(t *testing.T) {
 			_, err := getMetadata(tt.id, 0, 100)
 
 			// Assert
-			if !errors.Is(err, errItemNotFound) {
-				t.Errorf("err = %v, want %v", err, errItemNotFound)
+			if !errors.Is(err, smapi.ErrItemNotFound) {
+				t.Errorf("err = %v, want %v", err, smapi.ErrItemNotFound)
 			}
 		})
 	}
