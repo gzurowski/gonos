@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"context"
 	"log/slog"
 	"net/http"
 )
@@ -11,21 +12,42 @@ import (
 const maxLogValue = 256
 
 // logRequests writes one debug line per request to logger.
+// Handlers add to the line with addToRequestLine.
 func logRequests(logger *slog.Logger, h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		sw := &statusWriter{ResponseWriter: w}
-		h.ServeHTTP(sw, r)
-		logger.Debug("request",
-			"method", clip(r.Method),
-			"path", clip(r.URL.Path),
-			"status", cmp.Or(sw.status, http.StatusOK),
-			"remote", r.RemoteAddr,
-			"forwarded_for", clip(r.Header.Get("X-Forwarded-For")),
-			"user_agent", clip(r.Header.Get("User-Agent")),
-			"authorization", r.Header.Get("Authorization") != "",
-			"x_auth_token", r.Header.Get("X-AuthToken") != "",
-		)
+		line := new(requestLine)
+		h.ServeHTTP(sw, r.WithContext(context.WithValue(r.Context(), requestLineKey{}, line)))
+		attrs := []slog.Attr{
+			slog.String("method", clip(r.Method)),
+			slog.String("path", clip(r.URL.Path)),
+			slog.Int("status", cmp.Or(sw.status, http.StatusOK)),
+			slog.String("remote", r.RemoteAddr),
+			slog.String("forwarded_for", clip(r.Header.Get("X-Forwarded-For"))),
+			slog.String("user_agent", clip(r.Header.Get("User-Agent"))),
+			slog.Bool("authorization", r.Header.Get("Authorization") != ""),
+			slog.Bool("x_auth_token", r.Header.Get("X-AuthToken") != ""),
+		}
+		logger.LogAttrs(r.Context(), slog.LevelDebug, "request", append(attrs, line.attrs...)...)
 	})
+}
+
+// requestLine holds what handlers add to the log line of a request.
+type requestLine struct {
+	attrs []slog.Attr
+}
+
+// requestLineKey is the context key for the *requestLine of a request.
+type requestLineKey struct{}
+
+// addToRequestLine adds attrs to the log line of r.
+// It does nothing for a request that has not passed through logRequests.
+func addToRequestLine(r *http.Request, attrs ...slog.Attr) {
+	line, ok := r.Context().Value(requestLineKey{}).(*requestLine)
+	if !ok {
+		return
+	}
+	line.attrs = append(line.attrs, attrs...)
 }
 
 // clip shortens s to maxLogValue bytes and marks the cut.
