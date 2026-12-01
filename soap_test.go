@@ -14,13 +14,24 @@ func soapEnvelope(body string) string {
 	return `<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body>` + body + `</s:Body></s:Envelope>`
 }
 
+// soapEnvelopeWithToken wraps the given body in a SOAP envelope
+// whose header carries the token the way Sonos sends it.
+func soapEnvelopeWithToken(token, body string) string {
+	return `<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Header>` +
+		`<credentials xmlns="http://www.sonos.com/Services/1.1"><deviceProvider>Sonos</deviceProvider>` +
+		`<loginToken><token>` + token + `</token><key>alwaysReauthenticate</key>` +
+		`<householdId>Sonos_1</householdId></loginToken></credentials>` +
+		`</s:Header><s:Body>` + body + `</s:Body></s:Envelope>`
+}
+
 func TestReadRequest(t *testing.T) {
 	tests := []struct {
-		name  string
-		input string
-		want  string
+		name      string
+		input     string
+		wantOp    string
+		wantToken string
 	}{
-		{"compact", soapEnvelope(`<getLastUpdate xmlns="http://www.sonos.com/Services/1.1"/>`), "getLastUpdate"},
+		{"compact", soapEnvelope(`<getLastUpdate xmlns="http://www.sonos.com/Services/1.1"/>`), "getLastUpdate", ""},
 		{"with declaration, header and whitespace", `<?xml version="1.0" encoding="utf-8"?>
 <soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">
   <soap:Header>
@@ -29,19 +40,23 @@ func TestReadRequest(t *testing.T) {
   <soap:Body>
     <getMetadata xmlns="http://www.sonos.com/Services/1.1"><id>root</id></getMetadata>
   </soap:Body>
-</soap:Envelope>`, "getMetadata"},
+</soap:Envelope>`, "getMetadata", ""},
+		{"with token", soapEnvelopeWithToken("abc", `<getMetadata xmlns="http://www.sonos.com/Services/1.1"><id>root</id></getMetadata>`), "getMetadata", "abc"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
-			req, err := readRequest(strings.NewReader(tt.input))
+			req, token, err := readRequest(strings.NewReader(tt.input))
 
 			// Assert
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got := req.XMLName.Local; got != tt.want {
-				t.Errorf("operation = %q, want %q", got, tt.want)
+			if got := req.XMLName.Local; got != tt.wantOp {
+				t.Errorf("operation = %q, want %q", got, tt.wantOp)
+			}
+			if token != tt.wantToken {
+				t.Errorf("token = %q, want %q", token, tt.wantToken)
 			}
 		})
 	}
@@ -61,7 +76,7 @@ func TestReadRequestRejects(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
-			_, err := readRequest(strings.NewReader(tt.input))
+			_, _, err := readRequest(strings.NewReader(tt.input))
 
 			// Assert
 			if err == nil {
@@ -179,22 +194,68 @@ func TestHandleSOAPGetDeviceAuthToken(t *testing.T) {
 	}
 }
 
-func TestHandleSOAPRejects(t *testing.T) {
+func TestHandleSOAPRejectsToken(t *testing.T) {
+	const getMetadata = `<getMetadata xmlns="http://www.sonos.com/Services/1.1"><id>root</id><index>0</index><count>100</count></getMetadata>`
 	tests := []struct {
-		name string
-		body string
+		name          string
+		body          string
+		authorization string // the HTTP header
+		want          string // the fault code
 	}{
-		{"not SOAP", "hello"},
-		{"unknown operation", soapEnvelope(`<getNothing/>`)},
+		{"no token", soapEnvelope(getMetadata), "", "Client.LoginUnsupported"},
+		{"bad token in the SOAP header", soapEnvelopeWithToken("not a token", getMetadata), "", "Client.LoginUnauthorized"},
+		{"bad token in Authorization", soapEnvelope(getMetadata), "Bearer not-a-token", "Client.LoginUnauthorized"},
+		// The token in the SOAP header comes first, so the good one is not read.
+		{"bad token in the SOAP header, good one in Authorization", soapEnvelopeWithToken("not a token", getMetadata), storedToken, "Client.LoginUnauthorized"},
+		// Without a token, a caller does not learn which operations exist.
+		{"unknown operation, no token", soapEnvelope(`<getNothing/>`), "", "Client.LoginUnsupported"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
+			s := &server{tokens: newTestTokenSealer(t, 1)}
 			rec := httptest.NewRecorder()
 			req := httptest.NewRequest(http.MethodPost, "/ws/sonos", strings.NewReader(tt.body))
+			if tt.authorization != "" {
+				req.Header.Set("Authorization", tt.authorization)
+			}
 
 			// Act
-			new(server).routes().ServeHTTP(rec, req)
+			s.routes().ServeHTTP(rec, req)
+
+			// Assert
+			if rec.Code != http.StatusInternalServerError {
+				t.Errorf("status %d, want %d", rec.Code, http.StatusInternalServerError)
+			}
+			if want := "<faultcode>" + tt.want + "</faultcode>"; !strings.Contains(rec.Body.String(), want) {
+				t.Errorf("body = %s, want it to contain %s", rec.Body, want)
+			}
+		})
+	}
+}
+
+func TestHandleSOAPRejects(t *testing.T) {
+	tests := []struct {
+		name          string
+		body          string
+		authorization string // the HTTP header
+	}{
+		{"not SOAP", "hello", ""},
+		{"unknown operation", soapEnvelopeWithToken(storedToken, `<getNothing/>`), ""},
+		{"unknown operation, token in Authorization", soapEnvelope(`<getNothing/>`), "Bearer " + storedToken},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			s := &server{tokens: newTestTokenSealer(t, 1)}
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodPost, "/ws/sonos", strings.NewReader(tt.body))
+			if tt.authorization != "" {
+				req.Header.Set("Authorization", tt.authorization)
+			}
+
+			// Act
+			s.routes().ServeHTTP(rec, req)
 
 			// Assert
 			if rec.Code != http.StatusInternalServerError {
