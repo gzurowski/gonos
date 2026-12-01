@@ -110,9 +110,11 @@ func TestLogRequestsSkipsInformationalStatus(t *testing.T) {
 
 func TestLogRequestsCanFlush(t *testing.T) {
 	// Arrange
+	var buf bytes.Buffer
 	var err error
-	h := logRequests(slog.New(slog.DiscardHandler), http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	h := logRequests(newTestLogger(&buf), http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		err = http.NewResponseController(w).Flush()
+		w.WriteHeader(http.StatusInternalServerError) // too late: the flush has sent 200
 	}))
 	rec := httptest.NewRecorder()
 
@@ -122,6 +124,9 @@ func TestLogRequestsCanFlush(t *testing.T) {
 	// Assert
 	if err != nil || !rec.Flushed {
 		t.Errorf("Flush: err = %v, flushed = %t; want it to reach the server's writer", err, rec.Flushed)
+	}
+	if want := " status=200 "; !strings.Contains(buf.String(), want) {
+		t.Errorf("log line = %s, want it to contain %q", buf.String(), want)
 	}
 }
 

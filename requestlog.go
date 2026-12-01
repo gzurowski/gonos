@@ -81,8 +81,17 @@ func (w *statusWriter) Write(b []byte) (int, error) {
 	return w.ResponseWriter.Write(b)
 }
 
-// Unwrap lets http.ResponseController reach the server's writer to flush or
-// set deadlines. The embedded interface hides those methods.
+// FlushError sends status 200 first, unless the handler has sent a final status.
+// http.ResponseController calls it in place of Unwrap, so the flush cannot bypass the log.
+func (w *statusWriter) FlushError() error {
+	if w.status == 0 {
+		w.status = http.StatusOK
+	}
+	return http.NewResponseController(w.ResponseWriter).Flush()
+}
+
+// Unwrap lets http.ResponseController reach the server's writer to set
+// deadlines. The embedded interface hides those methods.
 func (w *statusWriter) Unwrap() http.ResponseWriter {
 	return w.ResponseWriter
 }
