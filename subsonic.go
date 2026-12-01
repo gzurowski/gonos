@@ -87,6 +87,9 @@ func (e *subsonicError) Error() string {
 	return fmt.Sprintf("error %d: %s", e.Code, e.Message)
 }
 
+// codeWrongCredentials is the error code for a wrong username or password.
+const codeWrongCredentials = 40
+
 // subsonicClient calls the Subsonic API of one server.
 type subsonicClient struct {
 	base       *url.URL

@@ -14,6 +14,8 @@
 </head>
 <body>
   <h1>gonos</h1>
+  {{with .Message}}<p role="alert">{{.}}</p>{{end}}
+  {{if not .Done}}
   <p>Log in to your Subsonic server to link it to Sonos.</p>
   <form method="post">
     <label for="username">Username</label>
@@ -22,5 +24,6 @@
     <input id="password" name="password" type="password" autocomplete="current-password" required>
     <button>Link account</button>
   </form>
+  {{end}}
 </body>
 </html>
