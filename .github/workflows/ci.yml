@@ -25,3 +25,15 @@ jobs:
 
       - name: Run tests
         run: make test
+
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout sources
+        uses: actions/checkout@v7.0.1
+
+      - name: Create builder
+        run: docker buildx create --use
+
+      - name: Build image
+        run: docker buildx build --platform linux/amd64,linux/arm64 .
