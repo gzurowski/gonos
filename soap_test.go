@@ -100,20 +100,32 @@ func TestWriteSOAP(t *testing.T) {
 }
 
 func TestHandleSOAP(t *testing.T) {
-	// Arrange
-	rec := httptest.NewRecorder()
-	body := soapEnvelope(`<getLastUpdate xmlns="http://www.sonos.com/Services/1.1"/>`)
-	req := httptest.NewRequest(http.MethodPost, "/ws/sonos", strings.NewReader(body))
-
-	// Act
-	new(server).routes().ServeHTTP(rec, req)
-
-	// Assert
-	if rec.Code != http.StatusOK {
-		t.Errorf("status %d, want %d", rec.Code, http.StatusOK)
+	tests := []struct {
+		name string
+		body string
+		want string
+	}{
+		{"getAppLink", `<getAppLink xmlns="http://www.sonos.com/Services/1.1"><householdId>Sonos_1</householdId></getAppLink>`, "<getAppLinkResponse "},
+		{"getLastUpdate", `<getLastUpdate xmlns="http://www.sonos.com/Services/1.1"/>`, "<getLastUpdateResponse "},
 	}
-	if want := "<getLastUpdateResponse "; !strings.Contains(rec.Body.String(), want) {
-		t.Errorf("body = %s, want it to contain %s", rec.Body, want)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			s := newTestServer(t, "https://gonos.example.com")
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodPost, "/ws/sonos", strings.NewReader(soapEnvelope(tt.body)))
+
+			// Act
+			s.routes().ServeHTTP(rec, req)
+
+			// Assert
+			if rec.Code != http.StatusOK {
+				t.Errorf("status %d, want %d", rec.Code, http.StatusOK)
+			}
+			if !strings.Contains(rec.Body.String(), tt.want) {
+				t.Errorf("body = %s, want it to contain %s", rec.Body, tt.want)
+			}
+		})
 	}
 }
 
