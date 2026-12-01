@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/gzurowski/gonos/internal/smapi"
 )
 
 func TestGetAppLink(t *testing.T) {
@@ -100,8 +102,8 @@ func TestGetDeviceAuthTokenNotLinked(t *testing.T) {
 			_, err := s.getDeviceAuthToken(tt.code)
 
 			// Assert
-			if !errors.Is(err, errNotLinked) {
-				t.Errorf("err = %v, want %v", err, errNotLinked)
+			if !errors.Is(err, smapi.ErrNotLinked) {
+				t.Errorf("err = %v, want %v", err, smapi.ErrNotLinked)
 			}
 		})
 	}
@@ -120,7 +122,7 @@ func TestGetDeviceAuthTokenBadToken(t *testing.T) {
 	if err == nil {
 		t.Fatal("no error, want one")
 	}
-	if _, ok := errors.AsType[*fault](err); ok {
+	if _, ok := errors.AsType[*smapi.Fault](err); ok {
 		t.Errorf("err = %v is a fault, want an error that Sonos does not see", err)
 	}
 }

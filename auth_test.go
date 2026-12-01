@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/gzurowski/gonos/internal/smapi"
 )
 
 func TestAuthorize(t *testing.T) {
@@ -30,9 +32,9 @@ func TestAuthorizeRejects(t *testing.T) {
 		token  string
 		want   error
 	}{
-		{"no token", 1, "", errLoginUnsupported},
-		{"token of another secret", 2, storedToken, errLoginUnauthorized},
-		{"not a token", 1, "not a token", errLoginUnauthorized},
+		{"no token", 1, "", smapi.ErrLoginUnsupported},
+		{"token of another secret", 2, storedToken, smapi.ErrLoginUnauthorized},
+		{"not a token", 1, "not a token", smapi.ErrLoginUnauthorized},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

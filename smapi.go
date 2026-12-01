@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"net/url"
 	"time"
+
+	"github.com/gzurowski/gonos/internal/smapi"
 )
 
 // privateKey is sent to Sonos with every token. gonos has no use for it.
@@ -58,13 +60,13 @@ type getDeviceAuthTokenResponse struct {
 }
 
 // getDeviceAuthToken returns the token of the login made with the link code.
-// It hands the token out once. Without a login it returns errNotLinked.
+// It hands the token out once. Without a login it returns smapi.ErrNotLinked.
 //
 // See: https://docs.sonos.com/docs/getdeviceauthtoken
 func (s *server) getDeviceAuthToken(code string) (getDeviceAuthTokenResponse, error) {
 	token, ok := s.linkCodes.take(code)
 	if !ok {
-		return getDeviceAuthTokenResponse{}, errNotLinked
+		return getDeviceAuthTokenResponse{}, smapi.ErrNotLinked
 	}
 	creds, err := s.tokens.open(token)
 	if err != nil {

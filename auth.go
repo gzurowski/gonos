@@ -4,20 +4,22 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+
+	"github.com/gzurowski/gonos/internal/smapi"
 )
 
 // authorize returns the credentials in token.
 // Every route that needs a login calls it.
-// Without a token it returns errLoginUnsupported.
-// For a token that it cannot open it returns errLoginUnauthorized.
+// Without a token it returns smapi.ErrLoginUnsupported.
+// For a token that it cannot open it returns smapi.ErrLoginUnauthorized.
 func (s *server) authorize(token string) (credentials, error) {
 	if token == "" {
-		return credentials{}, errLoginUnsupported
+		return credentials{}, smapi.ErrLoginUnsupported
 	}
 	creds, err := s.tokens.open(token)
 	if err != nil {
 		slog.Warn("token rejected", "err", err) // log cause, but don't return
-		return credentials{}, errLoginUnauthorized
+		return credentials{}, smapi.ErrLoginUnauthorized
 	}
 	return creds, nil
 }
