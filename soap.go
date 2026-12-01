@@ -1,7 +1,6 @@
 package main
 
 import (
-	"cmp"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -13,14 +12,15 @@ import (
 // handleSOAP answers POST /ws/sonos, the endpoint for every SMAPI call.
 // It logs the operation, but not the body which contains the token.
 func (s *server) handleSOAP(w http.ResponseWriter, r *http.Request) {
-	req, token, err := smapi.ReadRequest(r.Body)
+	req, headerToken, err := smapi.ReadRequest(r.Body)
 	if err != nil {
 		slog.Warn("bad SOAP request", "err", err)
 		writeSOAP(w, http.StatusInternalServerError, smapi.ErrUnknown)
 		return
 	}
-	// Sonos puts the token in the SOAP header. The Authorization header is the fallback.
-	resp, err := s.dispatch(req, cmp.Or(token, bearerToken(r)))
+	token, from := soapToken(headerToken, r)
+	addToRequestLine(r, slog.String("op", clip(req.XMLName.Local)), slog.String("token_from", from))
+	resp, err := s.dispatch(req, token)
 	if f, ok := errors.AsType[*smapi.Fault](err); ok {
 		// The operation chose this fault as its answer, so it is sent as it is.
 		slog.Debug("SOAP fault", "op", req.XMLName.Local, "code", f.Code)
@@ -33,6 +33,18 @@ func (s *server) handleSOAP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeSOAP(w, http.StatusOK, resp)
+}
+
+// soapToken returns the token of a SOAP request and where it was found.
+// Sonos puts the token in the SOAP header. The Authorization header is the fallback.
+func soapToken(headerToken string, r *http.Request) (token, from string) {
+	if headerToken != "" {
+		return headerToken, "soap_header"
+	}
+	if t := bearerToken(r); t != "" {
+		return t, "authorization"
+	}
+	return "", "none"
 }
 
 // dispatch runs the operation that req names and returns its response.
