@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+env:
+  PLATFORMS: linux/amd64,linux/arm64,linux/arm/v7
+  BUILDKIT_IMAGE: moby/buildkit:v0.35.1@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -33,7 +37,7 @@ jobs:
         uses: actions/checkout@v7.0.1
 
       - name: Create builder
-        run: docker buildx create --use
+        run: docker buildx create --use --driver-opt "image=$BUILDKIT_IMAGE"
 
       - name: Build image
-        run: docker buildx build --platform linux/amd64,linux/arm64 .
+        run: docker buildx build --platform "$PLATFORMS" .
