@@ -35,6 +35,9 @@ type envelope struct {
 type request struct {
 	XMLName  xml.Name
 	LinkCode string `xml:"linkCode"`
+	ID       string `xml:"id"`
+	Index    int    `xml:"index"`
+	Count    int    `xml:"count"`
 }
 
 // readRequest decodes a SOAP envelope. It returns the single request in the body
@@ -42,12 +45,22 @@ type request struct {
 func readRequest(r io.Reader) (request, string, error) {
 	var env envelope
 	if err := xml.NewDecoder(r).Decode(&env); err != nil {
-		return request{}, "", fmt.Errorf("decode SOAP envelope: %w", err)
+		return request{}, "", fmt.Errorf("decode SOAP envelope: %w", withoutValue(err))
 	}
 	if n := len(env.Body.Requests); n != 1 {
 		return request{}, "", fmt.Errorf("SOAP body has %d requests, want 1", n)
 	}
 	return env.Body.Requests[0], env.Token, nil
+}
+
+// withoutValue removes the value from the error for a number that does not parse.
+// The value comes from the request body, and errors end up in the log.
+func withoutValue(err error) error {
+	numErr, ok := errors.AsType[*strconv.NumError](err)
+	if !ok {
+		return err
+	}
+	return fmt.Errorf("bad number: %w", numErr.Err)
 }
 
 // fault is a SOAP fault. It is also an error, so an operation can return one.
@@ -152,6 +165,10 @@ func (s *server) dispatch(req request, token string) (any, error) {
 	// Every other operation needs a token, also one that gonos does not know.
 	if _, err := s.authorize(token); err != nil {
 		return nil, err
+	}
+	switch req.XMLName.Local {
+	case "getMetadata":
+		return getMetadata(req.ID, req.Index, req.Count)
 	}
 	return nil, errors.New("unsupported operation")
 }
