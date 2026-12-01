@@ -103,6 +103,14 @@ var errLoginUnauthorized = &fault{
 	String: "Failed to authenticate. Reauthorize the account in the Sonos app.",
 }
 
+// errItemNotFound is the fault for an ID that names no item.
+//
+// See: https://docs.sonos.com/docs/error-handling
+var errItemNotFound = &fault{
+	Code:   "Client.ItemNotFound",
+	String: "The requested item does not exist.",
+}
+
 // handleSOAP answers POST /ws/sonos, the endpoint for every SMAPI call.
 // It logs the operation, but not the body which contains the token.
 func (s *server) handleSOAP(w http.ResponseWriter, r *http.Request) {
