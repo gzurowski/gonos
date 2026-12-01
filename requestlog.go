@@ -61,18 +61,19 @@ func clip(s string) string {
 // statusWriter remembers the status code that a handler sends.
 type statusWriter struct {
 	http.ResponseWriter
-	status int // 0 until the header is sent
+	status int // 0 until the final header is sent
 }
 
 func (w *statusWriter) WriteHeader(code int) {
-	// The server ignores every header after the first, so the log does too.
-	if w.status == 0 {
+	// The server keeps the first final status and ignores later ones, so the log does too.
+	// Informational ones (1xx) can come before it, but 101 Switching Protocols is final.
+	if w.status == 0 && (code >= 200 || code == http.StatusSwitchingProtocols) {
 		w.status = code
 	}
 	w.ResponseWriter.WriteHeader(code)
 }
 
-// Write sends status 200 first, unless the handler has sent a header.
+// Write sends status 200 first, unless the handler has sent a final status.
 func (w *statusWriter) Write(b []byte) (int, error) {
 	if w.status == 0 {
 		w.status = http.StatusOK

@@ -59,6 +59,7 @@ func TestLogRequestsStatus(t *testing.T) {
 			w.Write([]byte("gonos"))
 			w.WriteHeader(http.StatusInternalServerError)
 		}, http.StatusOK},
+		{"switching protocols", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusSwitchingProtocols) }, http.StatusSwitchingProtocols},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -78,6 +79,32 @@ func TestLogRequestsStatus(t *testing.T) {
 				t.Errorf("log line = %s, want it to contain %q", buf.String(), want)
 			}
 		})
+	}
+}
+
+func TestLogRequestsSkipsInformationalStatus(t *testing.T) {
+	// Arrange: a real server, because ResponseRecorder takes a 1xx status as the final one.
+	var buf bytes.Buffer
+	srv := httptest.NewServer(logRequests(newTestLogger(&buf), http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusEarlyHints)
+		w.WriteHeader(http.StatusUnauthorized)
+	})))
+	defer srv.Close()
+
+	// Act
+	resp, err := http.Get(srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	srv.Close() // waits for the handler, and with it for the log line
+
+	// Assert
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Errorf("status sent %d, want %d", resp.StatusCode, http.StatusUnauthorized)
+	}
+	if want := " status=401 "; !strings.Contains(buf.String(), want) {
+		t.Errorf("log line = %s, want it to contain %q", buf.String(), want)
 	}
 }
 
