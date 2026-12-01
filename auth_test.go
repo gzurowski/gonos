@@ -62,6 +62,11 @@ func TestBearerToken(t *testing.T) {
 		{"no header", "", ""},
 		{"token only", "abc", "abc"},
 		{"with Bearer", "Bearer abc", "abc"},
+		{"lower-case scheme", "bearer abc", "abc"},
+		{"upper-case scheme", "BEARER abc", "abc"},
+		{"several spaces", "Bearer   abc", "abc"},
+		// Only Bearer is removed, so authorize rejects the whole value.
+		{"other scheme", "Basic abc", "Basic abc"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

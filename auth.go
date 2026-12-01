@@ -23,7 +23,12 @@ func (s *server) authorize(token string) (credentials, error) {
 }
 
 // bearerToken returns the token in the Authorization header.
-// The Bearer prefix is optional.
+// The Bearer scheme is optional.
 func bearerToken(r *http.Request) string {
-	return strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+	h := r.Header.Get("Authorization")
+	scheme, token, ok := strings.Cut(h, " ")
+	if !ok || !strings.EqualFold(scheme, "Bearer") {
+		return h // a bare token
+	}
+	return strings.TrimLeft(token, " ")
 }
