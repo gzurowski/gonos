@@ -11,7 +11,6 @@ RUN CGO_ENABLED=0 \
 
 # Runtime stage
 FROM scratch
-# Root certificates for HTTPS
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
 COPY --from=build /gonos /gonos
 USER 65532:65532
