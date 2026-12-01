@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 )
 
@@ -86,6 +87,26 @@ func TestMountRedirectStaysBelowBasePath(t *testing.T) {
 	// Assert
 	if got, want := rec.Header().Get("Location"), "/music/"; got != want {
 		t.Errorf("Location = %q, want %q", got, want)
+	}
+}
+
+func TestHandlerClosesConnectionAfterLargeBody(t *testing.T) {
+	// Arrange
+	srv := httptest.NewServer(newTestServer(t, "https://gonos.example.com").handler())
+	defer srv.Close()
+	// Spaces, so that the SOAP decoder keeps reading until it hits the limit.
+	body := strings.NewReader(strings.Repeat(" ", maxRequestSize+1))
+
+	// Act
+	resp, err := http.Post(srv.URL+"/ws/sonos", "text/xml", body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+
+	// Assert: the server stops at the limit, instead of reading the rest of the body.
+	if !resp.Close {
+		t.Error("connection kept open after a body over the limit, want it closed")
 	}
 }
 

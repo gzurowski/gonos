@@ -75,7 +75,17 @@ func run(ctx context.Context, getenv func(string) string) error {
 	}
 	slog.Info("listening", "addr", ln.Addr().String(), "url", cfg.url.String())
 
-	return serve(ctx, ln, mount(cfg.url.Path, s.routes()))
+	return serve(ctx, ln, s.handler())
+}
+
+// handler returns the handler for every request: the routes below the base path,
+// with the request log and the body limit around them.
+func (s *server) handler() http.Handler {
+	h := logRequests(slog.Default(), mount(s.url.Path, s.routes()))
+	// The body limit sits outside the log's writer, so that it reaches the server's own.
+	// Only then does the server close the connection right after a body that is too large,
+	// instead of reading up to 256 KiB more of it.
+	return http.MaxBytesHandler(h, maxRequestSize)
 }
 
 // serve answers requests on ln until ctx is cancelled.
@@ -128,5 +138,5 @@ func (s *server) routes() http.Handler {
 	mux.HandleFunc("GET /login", s.handleLoginPage)
 	mux.HandleFunc("POST /login", s.handleLogin)
 
-	return http.MaxBytesHandler(mux, maxRequestSize)
+	return mux
 }
