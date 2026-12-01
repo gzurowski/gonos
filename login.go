@@ -26,13 +26,26 @@ type loginPage struct {
 }
 
 // handleLoginPage answers GET /login, the page that Sonos opens to link an account.
-func (s *server) handleLoginPage(w http.ResponseWriter, _ *http.Request) {
+func (s *server) handleLoginPage(w http.ResponseWriter, r *http.Request) {
+	if !s.linkCodes.pending(r.URL.Query().Get("linkCode")) {
+		writeLinkInvalid(w)
+		return
+	}
 	writeLoginPage(w, http.StatusOK, loginPage{})
 }
 
 // handleLogin answers POST /login.
 // It queries the Subsonic server to check whether the login is valid.
+// A valid login is sealed into a token, which is kept under the link code until Sonos asks for it.
 func (s *server) handleLogin(w http.ResponseWriter, r *http.Request) {
+	// The link code is checked first, so that nobody can test passwords without one.
+	code := r.URL.Query().Get("linkCode")
+	if !s.linkCodes.pending(code) {
+		slog.Info("login refused: link code not valid")
+		writeLinkInvalid(w)
+		return
+	}
+
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, http.StatusText(http.StatusBadRequest), http.StatusBadRequest)
 		return
@@ -44,7 +57,8 @@ func (s *server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	err := s.subsonic.ping(r.Context(), newCredentials(user, password))
+	creds := newCredentials(user, password)
+	err := s.subsonic.ping(r.Context(), creds)
 	if e, ok := errors.AsType[*subsonicError](err); ok && e.Code == codeWrongCredentials {
 		slog.Info("login rejected", "err", err)
 		writeLoginPage(w, http.StatusForbidden, loginPage{Message: "Login failed. Check your username and password."})
@@ -55,7 +69,28 @@ func (s *server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		writeLoginPage(w, http.StatusBadGateway, loginPage{Message: "Failed to check login with the Subsonic server."})
 		return
 	}
-	writeLoginPage(w, http.StatusOK, loginPage{Message: "Login successful.", Done: true})
+
+	token, err := s.tokens.seal(creds)
+	if err != nil {
+		slog.Error("seal token", "err", err)
+		http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+		return
+	}
+	// The code may have expired or taken another login while Subsonic was checking this one.
+	if !s.linkCodes.bind(code, token) {
+		slog.Info("login refused: link code no longer valid")
+		writeLinkInvalid(w)
+		return
+	}
+	writeLoginPage(w, http.StatusOK, loginPage{Message: "Login successful. Return to the Sonos app to finish linking.", Done: true})
+}
+
+// writeLinkInvalid sends the page for a link code that is not waiting for a login.
+func writeLinkInvalid(w http.ResponseWriter) {
+	writeLoginPage(w, http.StatusBadRequest, loginPage{
+		Message: "This link has expired or was already used. To link your account, start again in the Sonos app.",
+		Done:    true,
+	})
 }
 
 // writeLoginPage sends the login page with the given status.

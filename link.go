@@ -38,6 +38,14 @@ func (lc *linkCodes) create() string {
 	return code
 }
 
+// pending reports whether the code is waiting for its login.
+func (lc *linkCodes) pending(code string) bool {
+	lc.mu.Lock()
+	defer lc.mu.Unlock()
+	token, ok := lc.tokens[code]
+	return ok && token == ""
+}
+
 // bind stores the token of the login made with the code.
 // It reports false unless the code is waiting for its login: each code takes one.
 func (lc *linkCodes) bind(code, token string) bool {
