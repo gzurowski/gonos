@@ -20,7 +20,8 @@ const maxRequestSize = 64 << 10 // 64 KiB
 
 // server represents the HTTP server.
 type server struct {
-	started time.Time
+	started  time.Time
+	subsonic *subsonicClient
 }
 
 func main() {
@@ -51,7 +52,10 @@ func run(ctx context.Context, getenv func(string) string) error {
 	}
 	slog.Info("listening", "addr", ln.Addr().String(), "url", cfg.url.String())
 
-	s := &server{started: time.Now()}
+	s := &server{
+		started:  time.Now(),
+		subsonic: newSubsonicClient(cfg.subsonicURL),
+	}
 	return serve(ctx, ln, mount(cfg.url.Path, s.routes()))
 }
 
@@ -103,6 +107,7 @@ func (s *server) routes() http.Handler {
 	})
 	mux.HandleFunc("POST /ws/sonos", s.handleSOAP)
 	mux.HandleFunc("GET /login", s.handleLoginPage)
+	mux.HandleFunc("POST /login", s.handleLogin)
 
 	return http.MaxBytesHandler(mux, maxRequestSize)
 }
