@@ -81,6 +81,8 @@ func (s *server) handleSOAP(w http.ResponseWriter, r *http.Request) {
 // dispatch runs the operation that req names and returns its response.
 func (s *server) dispatch(req request) (any, error) {
 	switch req.XMLName.Local {
+	case "getAppLink":
+		return s.getAppLink(), nil
 	case "getLastUpdate":
 		return s.getLastUpdate(time.Now()), nil
 	}

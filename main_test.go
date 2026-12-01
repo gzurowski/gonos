@@ -5,8 +5,19 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"testing"
 )
+
+// newTestServer returns a server with the public URL rawURL.
+func newTestServer(t *testing.T, rawURL string) *server {
+	t.Helper()
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &server{url: u}
+}
 
 func TestRoutes(t *testing.T) {
 	// Arrange

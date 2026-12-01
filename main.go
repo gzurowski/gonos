@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"syscall"
@@ -20,8 +21,10 @@ const maxRequestSize = 64 << 10 // 64 KiB
 
 // server represents the HTTP server.
 type server struct {
-	started  time.Time
-	subsonic *subsonicClient
+	started   time.Time
+	url       *url.URL
+	subsonic  *subsonicClient
+	linkCodes linkCodes
 }
 
 func main() {
@@ -54,6 +57,7 @@ func run(ctx context.Context, getenv func(string) string) error {
 
 	s := &server{
 		started:  time.Now(),
+		url:      cfg.url,
 		subsonic: newSubsonicClient(cfg.subsonicURL),
 	}
 	return serve(ctx, ln, mount(cfg.url.Path, s.routes()))
