@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -20,7 +21,7 @@ func (s *server) handleSOAP(w http.ResponseWriter, r *http.Request) {
 	}
 	token, from := soapToken(headerToken, r)
 	addToRequestLine(r, slog.String("op", clip(req.XMLName.Local)), slog.String("token_from", from))
-	resp, err := s.dispatch(req, token)
+	resp, err := s.dispatch(r.Context(), req, token)
 	if f, ok := errors.AsType[*smapi.Fault](err); ok {
 		// The operation chose this fault as its answer, so it is sent as it is.
 		slog.Debug("SOAP fault", "op", req.XMLName.Local, "code", f.Code)
@@ -49,7 +50,7 @@ func soapToken(headerToken string, r *http.Request) (token, from string) {
 
 // dispatch runs the operation that req names and returns its response.
 // An error that is a fault is sent to Sonos. Any other error is only logged.
-func (s *server) dispatch(req smapi.Request, token string) (any, error) {
+func (s *server) dispatch(ctx context.Context, req smapi.Request, token string) (any, error) {
 	// These operations run without a token. The first two link the account,
 	// and getLastUpdate returns no user data.
 	switch req.XMLName.Local {
@@ -61,14 +62,33 @@ func (s *server) dispatch(req smapi.Request, token string) (any, error) {
 		return s.getLastUpdate(time.Now()), nil
 	}
 	// Every other operation needs a token, also one that gonos does not know.
-	if _, err := s.authorize(token); err != nil {
+	creds, err := s.authorize(token)
+	if err != nil {
 		return nil, err
 	}
 	switch req.XMLName.Local {
 	case "getMetadata":
-		return getMetadata(req.ID, req.Index, req.Count)
+		return s.getMetadata(ctx, creds, req.ID, req.Index, req.Count)
 	}
 	return nil, errors.New("unsupported operation")
+}
+
+// subsonicFault maps Subsonic errors to corresponding Sonos faults.
+//
+// See: https://opensubsonic.github.io/docs/responses/error/
+// See: https://docs.sonos.com/docs/error-handling
+func subsonicFault(err error) error {
+	e, ok := errors.AsType[*subsonicError](err)
+	if !ok {
+		return err
+	}
+	switch e.Code {
+	case codeWrongCredentials:
+		return smapi.ErrLoginUnauthorized
+	case codeNotFound:
+		return smapi.ErrItemNotFound
+	}
+	return err
 }
 
 // writeSOAP sends v, a response or a fault, in a SOAP envelope.

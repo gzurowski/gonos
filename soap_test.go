@@ -2,11 +2,15 @@ package main
 
 import (
 	"bytes"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/gzurowski/gonos/internal/smapi"
 )
 
 // soapEnvelope wraps the given body in a SOAP envelope.
@@ -222,6 +226,35 @@ func TestHandleSOAPGetMetadataNotFound(t *testing.T) {
 	}
 	if want := "<faultcode>Client.ItemNotFound</faultcode>"; !strings.Contains(rec.Body.String(), want) {
 		t.Errorf("body = %s, want it to contain %s", rec.Body, want)
+	}
+}
+
+func TestSubsonicFault(t *testing.T) {
+	// Arrange
+	missing := &subsonicError{Code: 10, Message: "Required parameter is missing"}
+	refused := errors.New("connection refused")
+	tests := []struct {
+		name string
+		err  error
+		want error
+	}{
+		{"wrong credentials", &subsonicError{Code: codeWrongCredentials}, smapi.ErrLoginUnauthorized},
+		{"not found", &subsonicError{Code: codeNotFound}, smapi.ErrItemNotFound},
+		{"wrapped by the client", fmt.Errorf("subsonic getArtists: %w", &subsonicError{Code: codeNotFound}), smapi.ErrItemNotFound},
+		{"another Subsonic error", missing, missing},
+		{"not from Subsonic", refused, refused},
+		{"no error", nil, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			got := subsonicFault(tt.err)
+
+			// Assert
+			if !errors.Is(got, tt.want) {
+				t.Errorf("fault = %v, want %v", got, tt.want)
+			}
+		})
 	}
 }
 
