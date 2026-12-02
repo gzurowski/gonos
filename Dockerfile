@@ -7,7 +7,7 @@ COPY . .
 RUN CGO_ENABLED=0 \
 	GOOS=$TARGETOS \
 	GOARCH=$TARGETARCH \
-	go build -trimpath -ldflags="-s -w" -o /gonos .
+	go build -trimpath -tags timetzdata -ldflags="-s -w" -o /gonos .
 
 # Runtime stage
 FROM scratch
