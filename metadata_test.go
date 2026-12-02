@@ -3,7 +3,10 @@ package main
 import (
 	"encoding/xml"
 	"errors"
+	"io"
 	"math"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strconv"
 	"testing"
@@ -12,8 +15,11 @@ import (
 )
 
 func TestGetMetadataRoot(t *testing.T) {
+	// Arrange: the root menu needs no Subsonic server
+	s := &server{}
+
 	// Act: the first two entries of the root menu
-	resp, err := getMetadata("root", 0, 2)
+	resp, err := s.getMetadata(t.Context(), credentials{}, "root", 0, 2)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,13 +51,65 @@ func TestGetMetadataRejects(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
-			_, err := getMetadata(tt.id, 0, 100)
+			_, err := (&server{}).getMetadata(t.Context(), credentials{}, tt.id, 0, 100)
 
 			// Assert
 			if !errors.Is(err, smapi.ErrItemNotFound) {
 				t.Errorf("err = %v, want %v", err, smapi.ErrItemNotFound)
 			}
 		})
+	}
+}
+
+func TestGetMetadataArtists(t *testing.T) {
+	// Arrange
+	var gotUser string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotUser = r.URL.Query().Get("u")
+		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","artists":{"index":[`+
+			`{"name":"C","artist":[{"id":"16","name":"CARNÚN"},{"id":"27","name":"Chi.Otic"}]},`+
+			`{"name":"I","artist":[{"id":"13","name":"IOK-1"}]}]}}}`)
+	}))
+	defer srv.Close()
+	s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
+
+	// Act: the second artist only
+	resp, err := s.getMetadata(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "artists", 1, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := xml.Marshal(resp)
+
+	// Assert: Subsonic is asked as the user in the token
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gotUser != "bob" {
+		t.Errorf("user = %q, want %q", gotUser, "bob")
+	}
+	want := `<getMetadataResponse xmlns="http://www.sonos.com/Services/1.1"><getMetadataResult>` +
+		`<index>1</index><count>1</count><total>3</total>` +
+		`<mediaCollection><id>artist:27</id><itemType>artist</itemType><title>Chi.Otic</title></mediaCollection>` +
+		`</getMetadataResult></getMetadataResponse>`
+	if string(got) != want {
+		t.Errorf("response = %s, want %s", got, want)
+	}
+}
+
+func TestGetMetadataSubsonicError(t *testing.T) {
+	// Arrange: the password changed after the login
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		io.WriteString(w, `{"subsonic-response":{"status":"failed","version":"1.16.1","error":{"code":40,"message":"Wrong username or password"}}}`)
+	}))
+	defer srv.Close()
+	s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
+
+	// Act
+	_, err := s.getMetadata(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "artists", 0, 100)
+
+	// Assert
+	if !errors.Is(err, smapi.ErrLoginUnauthorized) {
+		t.Errorf("err = %v, want %v", err, smapi.ErrLoginUnauthorized)
 	}
 }
 
@@ -114,6 +172,22 @@ func TestPage(t *testing.T) {
 				t.Errorf("total = %d, want %d", got.Total, len(items))
 			}
 		})
+	}
+}
+
+func TestPageMaxSize(t *testing.T) {
+	// Arrange: a list longer than the largest page
+	items := make([]mediaCollection, maxPageSize+1)
+
+	// Act
+	got := page(items, 0, len(items))
+
+	// Assert
+	if got.Count != maxPageSize || len(got.Collections) != maxPageSize {
+		t.Errorf("count = %d with %d items, want %d", got.Count, len(got.Collections), maxPageSize)
+	}
+	if got.Total != len(items) {
+		t.Errorf("total = %d, want %d", got.Total, len(items))
 	}
 }
 

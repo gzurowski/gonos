@@ -1,10 +1,16 @@
 package main
 
 import (
+	"context"
 	"encoding/xml"
 
 	"github.com/gzurowski/gonos/internal/smapi"
 )
+
+// maxPageSize is the largest page that Sonos S2 accepts.
+//
+// See: https://docs.sonos.com/docs/add-pagination
+const maxPageSize = 100
 
 // itemType tells the Sonos app what an item is and how to show it.
 //
@@ -14,6 +20,7 @@ type itemType string
 const (
 	itemContainer itemType = "container" // a generic list
 	itemAlbumList itemType = "albumList" // albums by different artists
+	itemArtist    itemType = "artist"    // an artist, which opens their albums
 )
 
 // getMetadataResponse represents the response from the getMetadata API.
@@ -59,26 +66,54 @@ var rootMenu = []mediaCollection{
 	{ID: "genres", ItemType: itemContainer, Title: "Genres"},
 }
 
-// getMetadata returns one page of the list with the given ID.
-// The only list so far is the root menu.
+// getMetadata returns one page of the list with the given ID,
+// read from Subsonic as the user in creds.
 //
 // See: https://docs.sonos.com/docs/getmetadata
-func getMetadata(id string, index, count int) (getMetadataResponse, error) {
-	if id != "root" { // the ID that Sonos sends for the top level
-		return getMetadataResponse{}, smapi.ErrItemNotFound
+func (s *server) getMetadata(ctx context.Context, creds credentials, id string, index, count int) (getMetadataResponse, error) {
+	items, err := s.list(ctx, creds, id)
+	if err != nil {
+		return getMetadataResponse{}, subsonicFault(err)
 	}
-	return getMetadataResponse{Result: page(rootMenu, index, count)}, nil
+	return getMetadataResponse{Result: page(items, index, count)}, nil
+}
+
+// list returns the whole list with the given ID.
+func (s *server) list(ctx context.Context, creds credentials, id string) ([]mediaCollection, error) {
+	switch id {
+	case "root":
+		return rootMenu, nil
+	case "artists":
+		return s.artistList(ctx, creds)
+	}
+	return nil, smapi.ErrItemNotFound
+}
+
+// artistList returns the artists of the user.
+// Each one opens with the ID "artist:" + its Subsonic ID.
+// Subsonic has no pages for artists, so every page reads the whole list.
+func (s *server) artistList(ctx context.Context, creds credentials) ([]mediaCollection, error) {
+	artists, err := s.subsonic.artists(ctx, creds)
+	if err != nil {
+		return nil, err
+	}
+	items := make([]mediaCollection, len(artists))
+	for i, a := range artists {
+		items[i] = mediaCollection{ID: "artist:" + a.ID, ItemType: itemArtist, Title: a.Name}
+	}
+	return items, nil
 }
 
 // page returns the part of items that a request asks for: at most count items
-// from index on. Sonos rejects a page with more items than it asked for.
+// from index on, and never more than maxPageSize.
+// Sonos rejects a page with more items than it asked for.
 //
 // See: https://docs.sonos.com/docs/add-pagination
 func page(items []mediaCollection, index, count int) mediaList {
 	total := len(items)
 	// Both numbers come from the request. They are clamped and never added,
 	// so they cannot overflow or reach outside the list.
-	index, count = max(index, 0), max(count, 0)
+	index, count = max(index, 0), min(max(count, 0), maxPageSize)
 	items = items[min(index, total):]
 	items = items[:min(count, len(items))]
 	return mediaList{Index: index, Count: len(items), Total: total, Collections: items}
