@@ -106,8 +106,15 @@ func (e *subsonicError) Error() string {
 	return fmt.Sprintf("error %d: %s", e.Code, e.Message)
 }
 
-// codeWrongCredentials is the error code for a wrong username or password.
-const codeWrongCredentials = 40
+// Subsonic error codes that gonos handles.
+//
+// See: https://opensubsonic.github.io/docs/responses/error/
+const (
+	// codeWrongCredentials indicates a wrong username or password.
+	codeWrongCredentials = 40
+	// codeNotFound indicates that the requested data does not exist.
+	codeNotFound = 70
+)
 
 // subsonicClient calls the Subsonic API of one server.
 type subsonicClient struct {
