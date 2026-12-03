@@ -12,6 +12,7 @@ import (
 	"maps"
 	"net/http"
 	"net/url"
+	"strconv"
 	"time"
 )
 
@@ -99,6 +100,13 @@ type subsonicResponse struct {
 	Album struct {
 		Song []song `json:"song"`
 	} `json:"album"`
+
+	// AlbumList2 is the result of getAlbumList2: one page of a list of albums.
+	//
+	// See: https://opensubsonic.github.io/docs/responses/albumlist2/
+	AlbumList2 struct {
+		Album []album `json:"album"`
+	} `json:"albumList2"`
 }
 
 // artist is an artist in the music library.
@@ -214,6 +222,48 @@ func (c *subsonicClient) albumSongs(ctx context.Context, creds credentials, albu
 		return nil, err
 	}
 	return resp.Album.Song, nil
+}
+
+// albums returns one page of the album list of the given type, such as "newest":
+// at most size albums, from offset on.
+// A Subsonic server sends at most 500 albums per call.
+//
+// See: https://opensubsonic.github.io/docs/endpoints/getalbumlist2/
+func (c *subsonicClient) albums(ctx context.Context, creds credentials, listType string, offset, size int) ([]album, error) {
+	if size <= 0 {
+		return nil, nil
+	}
+	resp, err := c.get(ctx, creds, "getAlbumList2", url.Values{
+		"type":   {listType},
+		"size":   {strconv.Itoa(size)},
+		"offset": {strconv.Itoa(offset)},
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	albums := resp.AlbumList2.Album
+	return albums[:min(len(albums), size)], nil
+}
+
+// albumCount returns the number of albums in the list of the given type.
+// The server reports no total, so the caller gives the range that holds it: lo to hi.
+// albumCount asks for the album in the middle of the range, and each answer halves the range.
+func (c *subsonicClient) albumCount(ctx context.Context, creds credentials, listType string, lo, hi int) (int, error) {
+	for lo < hi {
+		mid := lo + (hi-lo)/2
+		albums, err := c.albums(ctx, creds, listType, mid, 1)
+		if err != nil {
+			return 0, err
+		}
+		// No album at the position mid: the list has at most mid albums.
+		if len(albums) == 0 {
+			hi = mid
+			continue
+		}
+		lo = mid + 1
+	}
+	return lo, nil
 }
 
 // get calls an API endpoint as the user in creds.
