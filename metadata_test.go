@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"encoding/xml"
 	"errors"
 	"io"
@@ -359,6 +360,86 @@ func TestGetMetadataRandomAlbums(t *testing.T) {
 	}
 }
 
+func TestGetMetadataGenres(t *testing.T) {
+	// Arrange
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","genres":{"genre":[`+
+			`{"songCount":40,"albumCount":4,"value":"Ambient"},`+
+			`{"songCount":25,"albumCount":2,"value":"Hip-Hop/Rap"},`+
+			`{"songCount":9,"albumCount":1,"value":"Rock"}]}}}`)
+	}))
+	defer srv.Close()
+	s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
+
+	// Act: the second genre only
+	resp, err := s.getMetadata(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "genres", 1, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := xml.Marshal(resp)
+
+	// Assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `<getMetadataResponse xmlns="http://www.sonos.com/Services/1.1"><getMetadataResult>` +
+		`<index>1</index><count>1</count><total>3</total>` +
+		`<mediaCollection><id>genre:Hip-Hop/Rap</id><itemType>albumList</itemType><title>Hip-Hop/Rap</title></mediaCollection>` +
+		`</getMetadataResult></getMetadataResponse>`
+	if string(got) != want {
+		t.Errorf("response = %s, want %s", got, want)
+	}
+}
+
+func TestGetMetadataGenreItems(t *testing.T) {
+	// The longest name that fits into an ID.
+	longName := strings.Repeat("x", maxIDLength-len("genre:"))
+	tests := []struct {
+		name   string
+		genres []genre  // in the order of the server
+		want   []string // IDs
+	}{
+		{"sorted by name, without regard to case", []genre{{"Rock", 1}, {"ambient", 1}, {"Blues", 1}}, []string{"genre:ambient", "genre:Blues", "genre:Rock"}},
+		{"genre without albums", []genre{{"Live", 0}, {"Rock", 2}}, []string{"genre:Rock"}},
+		{"negative album count", []genre{{"Live", -1}, {"Rock", 2}}, []string{"genre:Rock"}},
+		{"genre without a name", []genre{{"", 3}, {"Rock", 2}}, []string{"genre:Rock"}},
+		{"longest ID", []genre{{longName, 1}}, []string{"genre:" + longName}},
+		{"ID over the limit", []genre{{longName + "x", 1}, {"Rock", 2}}, []string{"genre:Rock"}},
+		// 62 characters, but 124 bytes.
+		{"limit counts bytes", []genre{{strings.Repeat("é", 62), 1}}, nil},
+		{"no genres", nil, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			body, err := json.Marshal(tt.genres)
+			if err != nil {
+				t.Fatal(err)
+			}
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","genres":{"genre":`+string(body)+`}}}`)
+			}))
+			defer srv.Close()
+			s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
+
+			// Act
+			resp, err := s.getMetadata(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "genres", 0, 100)
+
+			// Assert
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []string
+			for _, item := range resp.Result.Collections {
+				got = append(got, item.ID)
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("IDs = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestGetMetadataSubsonicError(t *testing.T) {
 	// Arrange: the password changed after the login
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -367,12 +448,17 @@ func TestGetMetadataSubsonicError(t *testing.T) {
 	defer srv.Close()
 	s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
 
-	// Act
-	_, err := s.getMetadata(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "artists", 0, 100)
+	// One ID for each list that gonos reads as a whole.
+	for _, id := range []string{"artists", "artist:16", "album:al-1", "albums:random", "genres"} {
+		t.Run(id, func(t *testing.T) {
+			// Act
+			_, err := s.getMetadata(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, id, 0, 100)
 
-	// Assert
-	if !errors.Is(err, smapi.ErrLoginUnauthorized) {
-		t.Errorf("err = %v, want %v", err, smapi.ErrLoginUnauthorized)
+			// Assert
+			if !errors.Is(err, smapi.ErrLoginUnauthorized) {
+				t.Errorf("err = %v, want %v", err, smapi.ErrLoginUnauthorized)
+			}
+		})
 	}
 }
 

@@ -1,8 +1,10 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/xml"
+	"slices"
 	"strings"
 
 	"github.com/gzurowski/gonos/internal/smapi"
@@ -16,6 +18,13 @@ const maxPageSize = 100
 // maxAlbumListSize is the largest number of albums that gonos shows of one album list.
 // It limits the search for the end of a list to 20 calls.
 const maxAlbumListSize = 1_000_000
+
+// maxIDLength is the longest ID that a getMetadata request can hold, by the Sonos docs.
+// An item with a longer ID could not be opened, so genreList leaves it out.
+// gonos counts bytes, which is the strict reading of the limit.
+//
+// See: https://docs.sonos.com/docs/getmetadata
+const maxIDLength = 128
 
 // itemType tells the Sonos app what an item is and how to show it.
 //
@@ -142,6 +151,8 @@ func (s *server) list(ctx context.Context, creds credentials, id string) (mediaL
 		return s.artistList(ctx, creds)
 	case "albums:random":
 		return s.randomAlbumList(ctx, creds)
+	case "genres":
+		return s.genreList(ctx, creds)
 	}
 	if artistID, ok := strings.CutPrefix(id, "artist:"); ok && artistID != "" {
 		return s.artistAlbumList(ctx, creds, artistID)
@@ -223,6 +234,28 @@ func albumItems(albums []album) []mediaCollection {
 		items[i] = mediaCollection{ID: "album:" + a.ID, ItemType: itemAlbum, Title: a.Name}
 	}
 	return items
+}
+
+// genreList returns the genres that have albums, sorted by name.
+// Each one opens with the ID "genre:" + its name.
+func (s *server) genreList(ctx context.Context, creds credentials) (mediaList, error) {
+	genres, err := s.subsonic.genres(ctx, creds)
+	if err != nil {
+		return mediaList{}, err
+	}
+	slices.SortStableFunc(genres, func(a, b genre) int {
+		return cmp.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
+	})
+	var items []mediaCollection
+	for _, g := range genres {
+		id := "genre:" + g.Name
+		// The name comes from the tags of the music files, so it can have any length.
+		if g.Name == "" || g.AlbumCount <= 0 || len(id) > maxIDLength {
+			continue
+		}
+		items = append(items, mediaCollection{ID: id, ItemType: itemAlbumList, Title: g.Name})
+	}
+	return mediaList{Collections: items}, nil
 }
 
 // albumTrackList returns the tracks of the album with the given Subsonic ID.
