@@ -30,6 +30,14 @@ jobs:
       - name: Run tests
         run: make test
 
+      - name: Report coverage
+        run: |
+          {
+            echo '```'
+            go tool cover -func=coverage.out
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
   image:
     runs-on: ubuntu-latest
     steps:
