@@ -55,6 +55,7 @@ func TestGetMetadataRejects(t *testing.T) {
 		{"album list type that is not offered", "albums:alphabeticalByArtist"},
 		{"album list type that needs more parameters", "albums:byGenre"},
 		{"album list type in another case", "albums:Newest"},
+		{"genre without a name", "genre:"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -437,6 +438,52 @@ func TestGetMetadataGenreItems(t *testing.T) {
 				t.Errorf("IDs = %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestGetMetadataGenreAlbums(t *testing.T) {
+	// Arrange: a genre with a name that a URL must escape, and the list of genres that Sonos gets
+	fake := &fakeAlbumList{albums: 3}
+	mux := http.NewServeMux()
+	mux.Handle("/rest/getAlbumList2", fake)
+	mux.HandleFunc("/rest/getGenres", func(w http.ResponseWriter, _ *http.Request) {
+		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","genres":{"genre":[`+
+			`{"songCount":25,"albumCount":3,"value":"Drum & Bass"}]}}}`)
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
+	creds := credentials{user: "bob", hash: "abc", salt: "def"}
+	genres, err := s.getMetadata(t.Context(), creds, "genres", 0, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(genres.Result.Collections) != 1 {
+		t.Fatalf("%d genres, want 1", len(genres.Result.Collections))
+	}
+
+	// Act: open the genre with the ID from the list, for its second album only
+	resp, err := s.getMetadata(t.Context(), creds, genres.Result.Collections[0].ID, 1, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := xml.Marshal(resp)
+
+	// Assert: the call for the page and the calls for the total name the genre
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, query := range fake.calls {
+		if listType, genre := query.Get("type"), query.Get("genre"); listType != "byGenre" || genre != "Drum & Bass" {
+			t.Errorf("call for the type %q and the genre %q, want %q and %q", listType, genre, "byGenre", "Drum & Bass")
+		}
+	}
+	want := `<getMetadataResponse xmlns="http://www.sonos.com/Services/1.1"><getMetadataResult>` +
+		`<index>1</index><count>1</count><total>3</total>` +
+		`<mediaCollection><id>album:al-1</id><itemType>album</itemType><title>Album 1</title></mediaCollection>` +
+		`</getMetadataResult></getMetadataResponse>`
+	if string(got) != want {
+		t.Errorf("response = %s, want %s", got, want)
 	}
 }
 

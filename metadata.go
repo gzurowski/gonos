@@ -132,7 +132,10 @@ func (s *server) getMetadata(ctx context.Context, creds credentials, id string, 
 // gonos reads every other list as a whole and cuts the page itself.
 func (s *server) listPage(ctx context.Context, creds credentials, id string, index, count int) (mediaList, error) {
 	if listType, ok := strings.CutPrefix(id, "albums:"); ok && albumListTypes[listType] {
-		return s.albumListPage(ctx, creds, listType, index, count)
+		return s.albumListPage(ctx, creds, albumList{listType: listType}, index, count)
+	}
+	if name, ok := strings.CutPrefix(id, "genre:"); ok && name != "" {
+		return s.albumListPage(ctx, creds, albumList{listType: "byGenre", genre: name}, index, count)
 	}
 	l, err := s.list(ctx, creds, id)
 	if err != nil {
@@ -190,21 +193,21 @@ func (s *server) artistAlbumList(ctx context.Context, creds credentials, artistI
 // randomAlbumList returns at most maxPageSize random albums.
 // Each call to Subsonic returns other albums, so the result of one call is the whole list.
 func (s *server) randomAlbumList(ctx context.Context, creds credentials) (mediaList, error) {
-	albums, err := s.subsonic.albums(ctx, creds, "random", 0, maxPageSize)
+	albums, err := s.subsonic.albums(ctx, creds, albumList{listType: "random"}, 0, maxPageSize)
 	if err != nil {
 		return mediaList{}, err
 	}
 	return mediaList{Collections: albumItems(albums)}, nil
 }
 
-// albumListPage returns one page of the album list of the given type.
+// albumListPage returns one page of the given album list.
 // Subsonic reports no total, so the page is followed by a search for the end of the list.
-func (s *server) albumListPage(ctx context.Context, creds credentials, listType string, index, count int) (mediaList, error) {
+func (s *server) albumListPage(ctx context.Context, creds credentials, list albumList, index, count int) (mediaList, error) {
 	index, count = max(index, 0), min(max(count, 0), maxPageSize)
 	// The response repeats the index of the request. Only the offset that Subsonic gets has a limit.
 	// Within these limits, sums with the offset cannot overflow.
 	offset := min(index, maxAlbumListSize)
-	albums, err := s.subsonic.albums(ctx, creds, listType, offset, min(count, maxAlbumListSize-offset))
+	albums, err := s.subsonic.albums(ctx, creds, list, offset, min(count, maxAlbumListSize-offset))
 	if err != nil {
 		return mediaList{}, err
 	}
@@ -219,7 +222,7 @@ func (s *server) albumListPage(ctx context.Context, creds credentials, listType 
 	if len(albums) < count {
 		hi = end
 	}
-	total, err := s.subsonic.albumCount(ctx, creds, listType, lo, hi)
+	total, err := s.subsonic.albumCount(ctx, creds, list, lo, hi)
 	if err != nil {
 		return mediaList{}, err
 	}
