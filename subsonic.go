@@ -92,6 +92,13 @@ type subsonicResponse struct {
 	Artist struct {
 		Album []album `json:"album"`
 	} `json:"artist"`
+
+	// Album is the result of getAlbum: one album with its songs.
+	//
+	// See: https://opensubsonic.github.io/docs/responses/albumid3withsongs/
+	Album struct {
+		Song []song `json:"song"`
+	} `json:"album"`
 }
 
 // artist is an artist in the music library.
@@ -108,6 +115,20 @@ type artist struct {
 type album struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
+}
+
+// song is a song in the music library.
+//
+// See: https://opensubsonic.github.io/docs/responses/child/
+type song struct {
+	ID     string `json:"id"`
+	Title  string `json:"title"`
+	Artist string `json:"artist"`
+	Album  string `json:"album"`
+	Track  int    `json:"track"`
+	// Duration is the length of the song in seconds.
+	Duration    int    `json:"duration"`
+	ContentType string `json:"contentType"`
 }
 
 // subsonicError is an error reported by the Subsonic server.
@@ -182,6 +203,17 @@ func (c *subsonicClient) artistAlbums(ctx context.Context, creds credentials, ar
 		return nil, err
 	}
 	return resp.Artist.Album, nil
+}
+
+// albumSongs returns the songs of the album with the given ID, in the order of the server.
+//
+// See: https://opensubsonic.github.io/docs/endpoints/getalbum/
+func (c *subsonicClient) albumSongs(ctx context.Context, creds credentials, albumID string) ([]song, error) {
+	resp, err := c.get(ctx, creds, "getAlbum", url.Values{"id": {albumID}})
+	if err != nil {
+		return nil, err
+	}
+	return resp.Album.Song, nil
 }
 
 // get calls an API endpoint as the user in creds.
