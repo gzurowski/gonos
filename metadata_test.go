@@ -48,6 +48,7 @@ func TestGetMetadataRejects(t *testing.T) {
 		{"unknown ID", "nothing"},
 		{"root in another case", "Root"},
 		{"artist without an ID", "artist:"},
+		{"album without an ID", "album:"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -131,6 +132,42 @@ func TestGetMetadataArtistAlbums(t *testing.T) {
 	}
 }
 
+func TestGetMetadataAlbumTracks(t *testing.T) {
+	// Arrange
+	var gotID string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotID = r.URL.Query().Get("id")
+		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","album":{"id":"al-1","name":"First Album","song":[`+
+			`{"id":"tr-1","title":"First Song"},`+
+			`{"id":"tr-2","title":"Second Song","album":"First Album","artist":"CARNÚN","track":2,"duration":215,"contentType":"audio/flac"}]}}}`)
+	}))
+	defer srv.Close()
+	s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
+
+	// Act: the second track only
+	resp, err := s.getMetadata(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "album:al-1", 1, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := xml.Marshal(resp)
+
+	// Assert: Subsonic is asked for the album in the ID
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gotID != "al-1" {
+		t.Errorf("album ID = %q, want %q", gotID, "al-1")
+	}
+	want := `<getMetadataResponse xmlns="http://www.sonos.com/Services/1.1"><getMetadataResult>` +
+		`<index>1</index><count>1</count><total>2</total>` +
+		`<mediaMetadata><id>track:tr-2</id><itemType>track</itemType><title>Second Song</title><mimeType>audio/flac</mimeType>` +
+		`<trackMetadata><artist>CARNÚN</artist><album>First Album</album><duration>215</duration><trackNumber>2</trackNumber></trackMetadata>` +
+		`</mediaMetadata></getMetadataResult></getMetadataResponse>`
+	if string(got) != want {
+		t.Errorf("response = %s, want %s", got, want)
+	}
+}
+
 func TestGetMetadataSubsonicError(t *testing.T) {
 	// Arrange: the password changed after the login
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -187,7 +224,7 @@ func TestPage(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
-			got := page(items, tt.index, tt.count)
+			got := page(mediaList{Collections: items}, tt.index, tt.count)
 
 			// Assert
 			var ids []string
@@ -210,12 +247,52 @@ func TestPage(t *testing.T) {
 	}
 }
 
+func TestPageContainersBeforeTracks(t *testing.T) {
+	l := mediaList{
+		Collections: []mediaCollection{{ID: "a"}, {ID: "b"}, {ID: "c"}},
+		Metadata:    []mediaMetadata{{ID: "x"}, {ID: "y"}, {ID: "z"}},
+	}
+	tests := []struct {
+		name    string
+		index   int
+		count   int
+		wantIDs []string
+	}{
+		{"containers only", 0, 2, []string{"a", "b"}},
+		{"last container and first tracks", 2, 3, []string{"c", "x", "y"}},
+		{"tracks only", 4, 5, []string{"y", "z"}},
+		{"whole list", 0, 100, []string{"a", "b", "c", "x", "y", "z"}},
+		{"index at the end", 6, 2, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			got := page(l, tt.index, tt.count)
+
+			// Assert
+			var ids []string
+			for _, item := range got.Collections {
+				ids = append(ids, item.ID)
+			}
+			for _, item := range got.Metadata {
+				ids = append(ids, item.ID)
+			}
+			if !slices.Equal(ids, tt.wantIDs) {
+				t.Errorf("items = %q, want %q", ids, tt.wantIDs)
+			}
+			if got.Index != tt.index || got.Count != len(tt.wantIDs) || got.Total != 6 {
+				t.Errorf("index, count, total = %d, %d, %d, want %d, %d, 6", got.Index, got.Count, got.Total, tt.index, len(tt.wantIDs))
+			}
+		})
+	}
+}
+
 func TestPageMaxSize(t *testing.T) {
 	// Arrange: a list longer than the largest page
 	items := make([]mediaCollection, maxPageSize+1)
 
 	// Act
-	got := page(items, 0, len(items))
+	got := page(mediaList{Collections: items}, 0, len(items))
 
 	// Assert
 	if got.Count != maxPageSize || len(got.Collections) != maxPageSize {
@@ -228,10 +305,10 @@ func TestPageMaxSize(t *testing.T) {
 
 func TestPageEmptyList(t *testing.T) {
 	// Act
-	got := page(nil, 0, 100)
+	got := page(mediaList{}, 0, 100)
 
 	// Assert
-	if got.Count != 0 || got.Total != 0 || len(got.Collections) != 0 {
+	if got.Count != 0 || got.Total != 0 || len(got.Collections) != 0 || len(got.Metadata) != 0 {
 		t.Errorf("page = %+v, want no items", got)
 	}
 }
