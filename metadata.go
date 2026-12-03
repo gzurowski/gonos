@@ -13,6 +13,10 @@ import (
 // See: https://docs.sonos.com/docs/add-pagination
 const maxPageSize = 100
 
+// maxAlbumListSize is the largest number of albums that gonos shows of one album list.
+// It limits the search for the end of a list to 20 calls.
+const maxAlbumListSize = 1_000_000
+
 // itemType tells the Sonos app what an item is and how to show it.
 //
 // See: https://docs.sonos.com/docs/smapi-object-types
@@ -91,16 +95,41 @@ var rootMenu = []mediaCollection{
 	{ID: "genres", ItemType: itemContainer, Title: "Genres"},
 }
 
+// albumListTypes are the list types of getAlbumList2 that gonos reads page by page.
+// An ID with any other type is not found. The list "albums:random" is read in one call.
+var albumListTypes = map[string]bool{
+	"alphabeticalByName": true,
+	"starred":            true,
+	"highest":            true,
+	"newest":             true,
+	"recent":             true,
+	"frequent":           true,
+}
+
 // getMetadata returns one page of the list with the given ID,
 // read from Subsonic as the user in creds.
 //
 // See: https://docs.sonos.com/docs/getmetadata
 func (s *server) getMetadata(ctx context.Context, creds credentials, id string, index, count int) (getMetadataResponse, error) {
-	l, err := s.list(ctx, creds, id)
+	l, err := s.listPage(ctx, creds, id, index, count)
 	if err != nil {
 		return getMetadataResponse{}, subsonicFault(err)
 	}
-	return getMetadataResponse{Result: page(l, index, count)}, nil
+	return getMetadataResponse{Result: l}, nil
+}
+
+// listPage returns the page of the list with the given ID that a request asks for.
+// An album list can be very long, so Subsonic cuts its page.
+// gonos reads every other list as a whole and cuts the page itself.
+func (s *server) listPage(ctx context.Context, creds credentials, id string, index, count int) (mediaList, error) {
+	if listType, ok := strings.CutPrefix(id, "albums:"); ok && albumListTypes[listType] {
+		return s.albumListPage(ctx, creds, listType, index, count)
+	}
+	l, err := s.list(ctx, creds, id)
+	if err != nil {
+		return mediaList{}, err
+	}
+	return page(l, index, count), nil
 }
 
 // list returns the whole list with the given ID.
@@ -111,6 +140,8 @@ func (s *server) list(ctx context.Context, creds credentials, id string) (mediaL
 		return mediaList{Collections: rootMenu}, nil
 	case "artists":
 		return s.artistList(ctx, creds)
+	case "albums:random":
+		return s.randomAlbumList(ctx, creds)
 	}
 	if artistID, ok := strings.CutPrefix(id, "artist:"); ok && artistID != "" {
 		return s.artistAlbumList(ctx, creds, artistID)
@@ -137,17 +168,61 @@ func (s *server) artistList(ctx context.Context, creds credentials) (mediaList, 
 }
 
 // artistAlbumList returns the albums of the artist with the given Subsonic ID.
-// Each one opens with the ID "album:" + its Subsonic ID.
 func (s *server) artistAlbumList(ctx context.Context, creds credentials, artistID string) (mediaList, error) {
 	albums, err := s.subsonic.artistAlbums(ctx, creds, artistID)
 	if err != nil {
 		return mediaList{}, err
 	}
+	return mediaList{Collections: albumItems(albums)}, nil
+}
+
+// randomAlbumList returns at most maxPageSize random albums.
+// Each call to Subsonic returns other albums, so the result of one call is the whole list.
+func (s *server) randomAlbumList(ctx context.Context, creds credentials) (mediaList, error) {
+	albums, err := s.subsonic.albums(ctx, creds, "random", 0, maxPageSize)
+	if err != nil {
+		return mediaList{}, err
+	}
+	return mediaList{Collections: albumItems(albums)}, nil
+}
+
+// albumListPage returns one page of the album list of the given type.
+// Subsonic reports no total, so the page is followed by a search for the end of the list.
+func (s *server) albumListPage(ctx context.Context, creds credentials, listType string, index, count int) (mediaList, error) {
+	index, count = max(index, 0), min(max(count, 0), maxPageSize)
+	// The response repeats the index of the request. Only the offset that Subsonic gets has a limit.
+	// Within these limits, sums with the offset cannot overflow.
+	offset := min(index, maxAlbumListSize)
+	albums, err := s.subsonic.albums(ctx, creds, listType, offset, min(count, maxAlbumListSize-offset))
+	if err != nil {
+		return mediaList{}, err
+	}
+
+	// The total is in the range lo to hi. A page with albums raises lo to its end.
+	// A page that is not full ends the list, so it lowers hi to the same number.
+	end := offset + len(albums)
+	lo, hi := 0, maxAlbumListSize
+	if len(albums) > 0 {
+		lo = end
+	}
+	if len(albums) < count {
+		hi = end
+	}
+	total, err := s.subsonic.albumCount(ctx, creds, listType, lo, hi)
+	if err != nil {
+		return mediaList{}, err
+	}
+	return mediaList{Index: index, Count: len(albums), Total: total, Collections: albumItems(albums)}, nil
+}
+
+// albumItems returns one item for each album.
+// Each one opens with the ID "album:" + its Subsonic ID.
+func albumItems(albums []album) []mediaCollection {
 	items := make([]mediaCollection, len(albums))
 	for i, a := range albums {
 		items[i] = mediaCollection{ID: "album:" + a.ID, ItemType: itemAlbum, Title: a.Name}
 	}
-	return mediaList{Collections: items}, nil
+	return items
 }
 
 // albumTrackList returns the tracks of the album with the given Subsonic ID.

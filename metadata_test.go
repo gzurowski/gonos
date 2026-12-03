@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/gzurowski/gonos/internal/smapi"
@@ -49,6 +50,10 @@ func TestGetMetadataRejects(t *testing.T) {
 		{"root in another case", "Root"},
 		{"artist without an ID", "artist:"},
 		{"album without an ID", "album:"},
+		{"album list without a type", "albums:"},
+		{"album list type that is not offered", "albums:alphabeticalByArtist"},
+		{"album list type that needs more parameters", "albums:byGenre"},
+		{"album list type in another case", "albums:Newest"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -168,6 +173,192 @@ func TestGetMetadataAlbumTracks(t *testing.T) {
 	}
 }
 
+func TestGetMetadataAlbumList(t *testing.T) {
+	// Arrange
+	fake := &fakeAlbumList{albums: 3}
+	srv := httptest.NewServer(fake)
+	defer srv.Close()
+	s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
+
+	// Act: the second album only
+	resp, err := s.getMetadata(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "albums:newest", 1, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := xml.Marshal(resp)
+
+	// Assert: every call asks for the list type in the ID
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, query := range fake.calls {
+		if listType := query.Get("type"); listType != "newest" {
+			t.Errorf("type = %q, want %q", listType, "newest")
+		}
+	}
+	want := `<getMetadataResponse xmlns="http://www.sonos.com/Services/1.1"><getMetadataResult>` +
+		`<index>1</index><count>1</count><total>3</total>` +
+		`<mediaCollection><id>album:al-1</id><itemType>album</itemType><title>Album 1</title></mediaCollection>` +
+		`</getMetadataResult></getMetadataResponse>`
+	if string(got) != want {
+		t.Errorf("response = %s, want %s", got, want)
+	}
+}
+
+func TestGetMetadataAlbumListPages(t *testing.T) {
+	tests := []struct {
+		name      string
+		albums    int // in the list on the server
+		index     int
+		count     int
+		wantIndex int
+		wantCount int
+		wantTotal int
+		wantFirst string // size and offset of the first call
+		maxCalls  int
+	}{
+		// A full page does not show the end of the list: up to 20 calls find it.
+		{"first page", 250, 0, 100, 0, 100, 250, "100 from 0", 21},
+		{"later page", 250, 100, 50, 100, 50, 250, "50 from 100", 21},
+		{"list ends with the page", 250, 150, 100, 150, 100, 250, "100 from 150", 21},
+		// A page that is not full shows the end of the list.
+		{"last page, not full", 250, 200, 100, 200, 50, 250, "100 from 200", 1},
+		{"empty list", 0, 0, 100, 0, 0, 0, "100 from 0", 1},
+		// The end is before the index: 9 calls find it in a range of 400.
+		{"index past the end", 250, 400, 100, 400, 0, 250, "100 from 400", 10},
+		{"negative index", 250, -1, 100, 0, 100, 250, "100 from 0", 21},
+		{"count over the largest page", 250, 0, 500, 0, 100, 250, "100 from 0", 21},
+		// No call for the page: the search starts in the middle of the range.
+		{"count zero", 250, 0, 0, 0, 0, 250, "1 from 500000", 20},
+		{"negative count", 250, 0, -1, 0, 0, 250, "1 from 500000", 20},
+		// The response repeats the index of the request, as the Sonos docs ask.
+		{"largest index and count", 250, math.MaxInt, math.MaxInt, math.MaxInt, 0, 250, "1 from 500000", 20},
+		// gonos shows no album past maxAlbumListSize, even if the server has more.
+		{"page across the limit", maxAlbumListSize + 50, maxAlbumListSize - 50, 100, maxAlbumListSize - 50, 50, maxAlbumListSize, "50 from 999950", 1},
+		{"index past the limit", maxAlbumListSize + 50, maxAlbumListSize + 1, 100, maxAlbumListSize + 1, 0, maxAlbumListSize, "1 from 500000", 20},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			fake := &fakeAlbumList{albums: tt.albums}
+			srv := httptest.NewServer(fake)
+			defer srv.Close()
+			s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
+
+			// Act
+			resp, err := s.getMetadata(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "albums:starred", tt.index, tt.count)
+
+			// Assert
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := resp.Result
+			if got.Index != tt.wantIndex || got.Count != tt.wantCount || got.Total != tt.wantTotal {
+				t.Errorf("index, count, total = %d, %d, %d, want %d, %d, %d", got.Index, got.Count, got.Total, tt.wantIndex, tt.wantCount, tt.wantTotal)
+			}
+			want := make([]mediaCollection, tt.wantCount)
+			for i := range want {
+				n := strconv.Itoa(tt.wantIndex + i)
+				want[i] = mediaCollection{ID: "album:al-" + n, ItemType: itemAlbum, Title: "Album " + n}
+			}
+			if !slices.Equal(got.Collections, want) {
+				t.Errorf("got %d albums, want the %d from %d on in the order of the list", len(got.Collections), tt.wantCount, tt.wantIndex)
+			}
+			if len(fake.calls) == 0 || len(fake.calls) > tt.maxCalls {
+				t.Fatalf("%d calls, want 1 to %d", len(fake.calls), tt.maxCalls)
+			}
+			if first := fake.calls[0].Get("size") + " from " + fake.calls[0].Get("offset"); first != tt.wantFirst {
+				t.Errorf("first call = %q, want %q", first, tt.wantFirst)
+			}
+			for _, query := range fake.calls {
+				if listType := query.Get("type"); listType != "starred" {
+					t.Errorf("type = %q, want %q", listType, "starred")
+				}
+			}
+		})
+	}
+}
+
+func TestGetMetadataAlbumListError(t *testing.T) {
+	tests := []struct {
+		name     string
+		failCall int // the call that Subsonic rejects
+	}{
+		{"call for the page", 1},
+		{"call for the total", 2},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: a list that goes on after every page
+			calls := 0
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				calls++
+				if calls == tt.failCall {
+					io.WriteString(w, `{"subsonic-response":{"status":"failed","version":"1.16.1","error":{"code":40,"message":"Wrong username or password"}}}`)
+					return
+				}
+				io.WriteString(w, albumListJSON(0, 1))
+			}))
+			defer srv.Close()
+			s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
+
+			// Act
+			_, err := s.getMetadata(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "albums:newest", 0, 1)
+
+			// Assert
+			if !errors.Is(err, smapi.ErrLoginUnauthorized) {
+				t.Errorf("err = %v, want %v", err, smapi.ErrLoginUnauthorized)
+			}
+		})
+	}
+}
+
+func TestGetMetadataRandomAlbums(t *testing.T) {
+	tests := []struct {
+		name      string
+		albums    int // in the library
+		index     int
+		count     int
+		wantCount int
+		wantTotal int
+	}{
+		{"whole list", 250, 0, 100, 100, 100},
+		{"second half", 250, 50, 50, 50, 100},
+		{"small library", 37, 0, 100, 37, 37},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			fake := &fakeAlbumList{albums: tt.albums}
+			srv := httptest.NewServer(fake)
+			defer srv.Close()
+			s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
+
+			// Act
+			resp, err := s.getMetadata(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "albums:random", tt.index, tt.count)
+
+			// Assert: one call for the largest page, whatever the request asks for
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := resp.Result
+			if got.Index != tt.index || got.Count != tt.wantCount || got.Total != tt.wantTotal {
+				t.Errorf("index, count, total = %d, %d, %d, want %d, %d, %d", got.Index, got.Count, got.Total, tt.index, tt.wantCount, tt.wantTotal)
+			}
+			if len(got.Collections) != tt.wantCount {
+				t.Errorf("got %d albums, want %d", len(got.Collections), tt.wantCount)
+			}
+			if len(fake.calls) != 1 {
+				t.Fatalf("%d calls, want 1", len(fake.calls))
+			}
+			query := fake.calls[0]
+			if listType, size, offset := query.Get("type"), query.Get("size"), query.Get("offset"); listType != "random" || size != "100" || offset != "0" {
+				t.Errorf("call for %s albums from %s of the type %q, want 100 from 0 of the type %q", size, offset, listType, "random")
+			}
+		})
+	}
+}
+
 func TestGetMetadataSubsonicError(t *testing.T) {
 	// Arrange: the password changed after the login
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -195,6 +386,36 @@ func TestRootMenu(t *testing.T) {
 			t.Errorf("ID %q is used twice", entry.ID)
 		}
 		seen[entry.ID] = true
+	}
+}
+
+func TestRootMenuAlbumLists(t *testing.T) {
+	for _, entry := range rootMenu {
+		listType, ok := strings.CutPrefix(entry.ID, "albums:")
+		if !ok {
+			continue
+		}
+		t.Run(entry.ID, func(t *testing.T) {
+			// Arrange
+			fake := &fakeAlbumList{albums: 3}
+			srv := httptest.NewServer(fake)
+			defer srv.Close()
+			s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
+
+			// Act
+			resp, err := s.getMetadata(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, entry.ID, 0, 100)
+
+			// Assert: the entry opens the list of its type
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := resp.Result; got.Count != 3 || got.Total != 3 {
+				t.Errorf("count, total = %d, %d, want 3, 3", got.Count, got.Total)
+			}
+			if got := fake.calls[0].Get("type"); got != listType {
+				t.Errorf("type = %q, want %q", got, listType)
+			}
+		})
 	}
 }
 
