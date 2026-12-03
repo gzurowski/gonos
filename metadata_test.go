@@ -231,8 +231,11 @@ func TestGetMetadataAlbumListPages(t *testing.T) {
 		// No call for the page: the search starts in the middle of the range.
 		{"count zero", 250, 0, 0, 0, 0, 250, "1 from 500000", 20},
 		{"negative count", 250, 0, -1, 0, 0, 250, "1 from 500000", 20},
-		{"largest index and count", 250, math.MaxInt, math.MaxInt, maxAlbumListSize, 0, 250, "1 from 500000", 20},
+		// The response repeats the index of the request, as the Sonos docs ask.
+		{"largest index and count", 250, math.MaxInt, math.MaxInt, math.MaxInt, 0, 250, "1 from 500000", 20},
+		// gonos shows no album past maxAlbumListSize, even if the server has more.
 		{"page across the limit", maxAlbumListSize + 50, maxAlbumListSize - 50, 100, maxAlbumListSize - 50, 50, maxAlbumListSize, "50 from 999950", 1},
+		{"index past the limit", maxAlbumListSize + 50, maxAlbumListSize + 1, 100, maxAlbumListSize + 1, 0, maxAlbumListSize, "1 from 500000", 20},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

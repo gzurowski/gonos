@@ -189,16 +189,18 @@ func (s *server) randomAlbumList(ctx context.Context, creds credentials) (mediaL
 // albumListPage returns one page of the album list of the given type.
 // Subsonic reports no total, so the page is followed by a search for the end of the list.
 func (s *server) albumListPage(ctx context.Context, creds credentials, listType string, index, count int) (mediaList, error) {
-	// Both numbers come from the request. Within these limits, their sum cannot overflow.
-	index, count = min(max(index, 0), maxAlbumListSize), min(max(count, 0), maxPageSize)
-	albums, err := s.subsonic.albums(ctx, creds, listType, index, min(count, maxAlbumListSize-index))
+	index, count = max(index, 0), min(max(count, 0), maxPageSize)
+	// The response repeats the index of the request. Only the offset that Subsonic gets has a limit.
+	// Within these limits, sums with the offset cannot overflow.
+	offset := min(index, maxAlbumListSize)
+	albums, err := s.subsonic.albums(ctx, creds, listType, offset, min(count, maxAlbumListSize-offset))
 	if err != nil {
 		return mediaList{}, err
 	}
 
 	// The total is in the range lo to hi. A page with albums raises lo to its end.
 	// A page that is not full ends the list, so it lowers hi to the same number.
-	end := index + len(albums)
+	end := offset + len(albums)
 	lo, hi := 0, maxAlbumListSize
 	if len(albums) > 0 {
 		lo = end
