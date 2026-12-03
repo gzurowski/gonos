@@ -239,20 +239,30 @@ func (c *subsonicClient) albumSongs(ctx context.Context, creds credentials, albu
 	return resp.Album.Song, nil
 }
 
-// albums returns one page of the album list of the given type, such as "newest":
+// albumList selects one album list of getAlbumList2.
+type albumList struct {
+	listType string // such as "newest"
+	genre    string // only for the list type "byGenre"
+}
+
+// albums returns one page of the given album list:
 // at most size albums, from offset on.
 // A Subsonic server sends at most 500 albums per call.
 //
 // See: https://opensubsonic.github.io/docs/endpoints/getalbumlist2/
-func (c *subsonicClient) albums(ctx context.Context, creds credentials, listType string, offset, size int) ([]album, error) {
+func (c *subsonicClient) albums(ctx context.Context, creds credentials, list albumList, offset, size int) ([]album, error) {
 	if size <= 0 {
 		return nil, nil
 	}
-	resp, err := c.get(ctx, creds, "getAlbumList2", url.Values{
-		"type":   {listType},
+	params := url.Values{
+		"type":   {list.listType},
 		"size":   {strconv.Itoa(size)},
 		"offset": {strconv.Itoa(offset)},
-	})
+	}
+	if list.genre != "" {
+		params.Set("genre", list.genre)
+	}
+	resp, err := c.get(ctx, creds, "getAlbumList2", params)
 	if err != nil {
 		return nil, err
 	}
@@ -261,13 +271,13 @@ func (c *subsonicClient) albums(ctx context.Context, creds credentials, listType
 	return albums[:min(len(albums), size)], nil
 }
 
-// albumCount returns the number of albums in the list of the given type.
+// albumCount returns the number of albums in the given album list.
 // The server reports no total, so the caller gives the range that holds it: lo to hi.
 // albumCount asks for the album in the middle of the range, and each answer halves the range.
-func (c *subsonicClient) albumCount(ctx context.Context, creds credentials, listType string, lo, hi int) (int, error) {
+func (c *subsonicClient) albumCount(ctx context.Context, creds credentials, list albumList, lo, hi int) (int, error) {
 	for lo < hi {
 		mid := lo + (hi-lo)/2
-		albums, err := c.albums(ctx, creds, listType, mid, 1)
+		albums, err := c.albums(ctx, creds, list, mid, 1)
 		if err != nil {
 			return 0, err
 		}

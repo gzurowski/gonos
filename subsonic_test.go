@@ -322,7 +322,7 @@ func TestAlbums(t *testing.T) {
 			c := newTestSubsonicClient(t, srv.URL)
 
 			// Act
-			got, err := c.albums(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "starred", tt.offset, tt.size)
+			got, err := c.albums(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, albumList{listType: "starred"}, tt.offset, tt.size)
 
 			// Assert
 			if err != nil {
@@ -359,7 +359,7 @@ func TestAlbumsLongPage(t *testing.T) {
 	c := newTestSubsonicClient(t, srv.URL)
 
 	// Act
-	got, err := c.albums(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "newest", 0, 3)
+	got, err := c.albums(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, albumList{listType: "newest"}, 0, 3)
 
 	// Assert
 	if err != nil {
@@ -393,7 +393,7 @@ func TestAlbumCount(t *testing.T) {
 			c := newTestSubsonicClient(t, srv.URL)
 
 			// Act
-			got, err := c.albumCount(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "newest", tt.lo, tt.hi)
+			got, err := c.albumCount(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, albumList{listType: "newest"}, tt.lo, tt.hi)
 
 			// Assert
 			if err != nil {
@@ -426,7 +426,7 @@ func TestAlbumCountEveryEnd(t *testing.T) {
 		fake.albums, fake.calls = albums, nil
 
 		// Act
-		got, err := c.albumCount(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "newest", lo, hi)
+		got, err := c.albumCount(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, albumList{listType: "newest"}, lo, hi)
 
 		// Assert
 		if err != nil {
@@ -453,7 +453,7 @@ func TestAlbumCountError(t *testing.T) {
 	c := newTestSubsonicClient(t, srv.URL)
 
 	// Act
-	got, err := c.albumCount(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "newest", 0, 1000)
+	got, err := c.albumCount(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, albumList{listType: "newest"}, 0, 1000)
 
 	// Assert: a count that is not complete is not returned
 	if err == nil {

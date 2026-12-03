@@ -1,8 +1,10 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/xml"
+	"slices"
 	"strings"
 
 	"github.com/gzurowski/gonos/internal/smapi"
@@ -16,6 +18,13 @@ const maxPageSize = 100
 // maxAlbumListSize is the largest number of albums that gonos shows of one album list.
 // It limits the search for the end of a list to 20 calls.
 const maxAlbumListSize = 1_000_000
+
+// maxIDLength is the longest ID that a getMetadata request can hold, by the Sonos docs.
+// An item with a longer ID could not be opened, so genreList leaves it out.
+// gonos counts bytes, which is the strict reading of the limit.
+//
+// See: https://docs.sonos.com/docs/getmetadata
+const maxIDLength = 128
 
 // itemType tells the Sonos app what an item is and how to show it.
 //
@@ -123,7 +132,10 @@ func (s *server) getMetadata(ctx context.Context, creds credentials, id string, 
 // gonos reads every other list as a whole and cuts the page itself.
 func (s *server) listPage(ctx context.Context, creds credentials, id string, index, count int) (mediaList, error) {
 	if listType, ok := strings.CutPrefix(id, "albums:"); ok && albumListTypes[listType] {
-		return s.albumListPage(ctx, creds, listType, index, count)
+		return s.albumListPage(ctx, creds, albumList{listType: listType}, index, count)
+	}
+	if name, ok := strings.CutPrefix(id, "genre:"); ok && name != "" {
+		return s.albumListPage(ctx, creds, albumList{listType: "byGenre", genre: name}, index, count)
 	}
 	l, err := s.list(ctx, creds, id)
 	if err != nil {
@@ -142,6 +154,8 @@ func (s *server) list(ctx context.Context, creds credentials, id string) (mediaL
 		return s.artistList(ctx, creds)
 	case "albums:random":
 		return s.randomAlbumList(ctx, creds)
+	case "genres":
+		return s.genreList(ctx, creds)
 	}
 	if artistID, ok := strings.CutPrefix(id, "artist:"); ok && artistID != "" {
 		return s.artistAlbumList(ctx, creds, artistID)
@@ -179,21 +193,21 @@ func (s *server) artistAlbumList(ctx context.Context, creds credentials, artistI
 // randomAlbumList returns at most maxPageSize random albums.
 // Each call to Subsonic returns other albums, so the result of one call is the whole list.
 func (s *server) randomAlbumList(ctx context.Context, creds credentials) (mediaList, error) {
-	albums, err := s.subsonic.albums(ctx, creds, "random", 0, maxPageSize)
+	albums, err := s.subsonic.albums(ctx, creds, albumList{listType: "random"}, 0, maxPageSize)
 	if err != nil {
 		return mediaList{}, err
 	}
 	return mediaList{Collections: albumItems(albums)}, nil
 }
 
-// albumListPage returns one page of the album list of the given type.
+// albumListPage returns one page of the given album list.
 // Subsonic reports no total, so the page is followed by a search for the end of the list.
-func (s *server) albumListPage(ctx context.Context, creds credentials, listType string, index, count int) (mediaList, error) {
+func (s *server) albumListPage(ctx context.Context, creds credentials, list albumList, index, count int) (mediaList, error) {
 	index, count = max(index, 0), min(max(count, 0), maxPageSize)
 	// The response repeats the index of the request. Only the offset that Subsonic gets has a limit.
 	// Within these limits, sums with the offset cannot overflow.
 	offset := min(index, maxAlbumListSize)
-	albums, err := s.subsonic.albums(ctx, creds, listType, offset, min(count, maxAlbumListSize-offset))
+	albums, err := s.subsonic.albums(ctx, creds, list, offset, min(count, maxAlbumListSize-offset))
 	if err != nil {
 		return mediaList{}, err
 	}
@@ -208,7 +222,7 @@ func (s *server) albumListPage(ctx context.Context, creds credentials, listType 
 	if len(albums) < count {
 		hi = end
 	}
-	total, err := s.subsonic.albumCount(ctx, creds, listType, lo, hi)
+	total, err := s.subsonic.albumCount(ctx, creds, list, lo, hi)
 	if err != nil {
 		return mediaList{}, err
 	}
@@ -223,6 +237,28 @@ func albumItems(albums []album) []mediaCollection {
 		items[i] = mediaCollection{ID: "album:" + a.ID, ItemType: itemAlbum, Title: a.Name}
 	}
 	return items
+}
+
+// genreList returns the genres that have albums, sorted by name.
+// Each one opens with the ID "genre:" + its name.
+func (s *server) genreList(ctx context.Context, creds credentials) (mediaList, error) {
+	genres, err := s.subsonic.genres(ctx, creds)
+	if err != nil {
+		return mediaList{}, err
+	}
+	slices.SortStableFunc(genres, func(a, b genre) int {
+		return cmp.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
+	})
+	var items []mediaCollection
+	for _, g := range genres {
+		id := "genre:" + g.Name
+		// The name comes from the tags of the music files, so it can have any length.
+		if g.Name == "" || g.AlbumCount <= 0 || len(id) > maxIDLength {
+			continue
+		}
+		items = append(items, mediaCollection{ID: id, ItemType: itemAlbumList, Title: g.Name})
+	}
+	return mediaList{Collections: items}, nil
 }
 
 // albumTrackList returns the tracks of the album with the given Subsonic ID.
