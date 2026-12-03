@@ -2,11 +2,13 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -254,6 +256,211 @@ func TestAlbumSongs(t *testing.T) {
 	}
 	if !slices.Equal(songs, want) {
 		t.Errorf("songs = %+v, want %+v", songs, want)
+	}
+}
+
+// fakeAlbumList is a Subsonic server with one list of albums, which have
+// the IDs "al-0", "al-1" and so on. It keeps the query of each call.
+type fakeAlbumList struct {
+	albums int // in the list
+	calls  []url.Values
+}
+
+func (f *fakeAlbumList) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path != "/rest/getAlbumList2" {
+		http.NotFound(w, r)
+		return
+	}
+	// More calls than any test needs: a client that does not stop fails quickly.
+	if len(f.calls) == 100 {
+		http.Error(w, "too many calls", http.StatusTooManyRequests)
+		return
+	}
+	query := r.URL.Query()
+	f.calls = append(f.calls, query)
+	size, _ := strconv.Atoi(query.Get("size"))
+	offset, _ := strconv.Atoi(query.Get("offset"))
+	first := min(offset, f.albums)
+	io.WriteString(w, albumListJSON(first, min(first+size, f.albums)))
+}
+
+// albumListJSON returns a response of getAlbumList2 with the albums from first to last-1.
+func albumListJSON(first, last int) string {
+	var b strings.Builder
+	b.WriteString(`{"subsonic-response":{"status":"ok","version":"1.16.1","albumList2":{"album":[`)
+	for i := first; i < last; i++ {
+		if i > first {
+			b.WriteByte(',')
+		}
+		fmt.Fprintf(&b, `{"id":"al-%d","name":"Album %d","songCount":9}`, i, i)
+	}
+	b.WriteString(`]}}}`)
+	return b.String()
+}
+
+func TestAlbums(t *testing.T) {
+	tests := []struct {
+		name      string
+		offset    int
+		size      int
+		wantCalls []string // size and offset of each call
+		want      int      // albums returned, from offset on
+	}{
+		{"first page", 0, 100, []string{"100 from 0"}, 100},
+		{"later page", 40, 25, []string{"25 from 40"}, 25},
+		{"last page, not full", 200, 100, []string{"100 from 200"}, 50},
+		{"offset past the end", 300, 100, []string{"100 from 300"}, 0},
+		{"size zero", 0, 0, nil, 0},
+		{"negative size", 0, -1, nil, 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			fake := &fakeAlbumList{albums: 250}
+			srv := httptest.NewServer(fake)
+			defer srv.Close()
+			c := newTestSubsonicClient(t, srv.URL)
+
+			// Act
+			got, err := c.albums(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "starred", tt.offset, tt.size)
+
+			// Assert
+			if err != nil {
+				t.Fatal(err)
+			}
+			var calls []string
+			for _, query := range fake.calls {
+				if listType := query.Get("type"); listType != "starred" {
+					t.Errorf("type = %q, want %q", listType, "starred")
+				}
+				calls = append(calls, query.Get("size")+" from "+query.Get("offset"))
+			}
+			if !slices.Equal(calls, tt.wantCalls) {
+				t.Errorf("calls = %q, want %q", calls, tt.wantCalls)
+			}
+			want := make([]album, tt.want)
+			for i := range want {
+				n := strconv.Itoa(tt.offset + i)
+				want[i] = album{ID: "al-" + n, Name: "Album " + n}
+			}
+			if !slices.Equal(got, want) {
+				t.Errorf("got %d albums, want the %d from %d on in the order of the list", len(got), tt.want, tt.offset)
+			}
+		})
+	}
+}
+
+func TestAlbumsLongPage(t *testing.T) {
+	// Arrange: a server that sends more albums than it is asked for
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		io.WriteString(w, albumListJSON(0, 5))
+	}))
+	defer srv.Close()
+	c := newTestSubsonicClient(t, srv.URL)
+
+	// Act
+	got, err := c.albums(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "newest", 0, 3)
+
+	// Assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []album{{ID: "al-0", Name: "Album 0"}, {ID: "al-1", Name: "Album 1"}, {ID: "al-2", Name: "Album 2"}}
+	if !slices.Equal(got, want) {
+		t.Errorf("albums = %v, want %v", got, want)
+	}
+}
+
+func TestAlbumCount(t *testing.T) {
+	tests := []struct {
+		name     string
+		albums   int // in the list on the server
+		lo, hi   int
+		want     int
+		maxCalls int
+	}{
+		{"range of one number", 37, 37, 37, 37, 0},
+		// 20 answers are enough: 2 to the power of 20 is more than a million.
+		{"large range", 37_412, 100, 1_000_000, 37_412, 20},
+		{"list longer than the range", 5000, 0, 1000, 1000, 10},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			fake := &fakeAlbumList{albums: tt.albums}
+			srv := httptest.NewServer(fake)
+			defer srv.Close()
+			c := newTestSubsonicClient(t, srv.URL)
+
+			// Act
+			got, err := c.albumCount(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "newest", tt.lo, tt.hi)
+
+			// Assert
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got != tt.want {
+				t.Errorf("count = %d, want %d", got, tt.want)
+			}
+			if len(fake.calls) > tt.maxCalls {
+				t.Errorf("%d calls, want at most %d", len(fake.calls), tt.maxCalls)
+			}
+			for _, query := range fake.calls {
+				if listType, size := query.Get("type"), query.Get("size"); listType != "newest" || size != "1" {
+					t.Errorf("call for %s albums of the type %q, want 1 of the type %q", size, listType, "newest")
+				}
+			}
+		})
+	}
+}
+
+func TestAlbumCountEveryEnd(t *testing.T) {
+	// Arrange
+	const lo, hi = 0, 20
+	fake := &fakeAlbumList{}
+	srv := httptest.NewServer(fake)
+	defer srv.Close()
+	c := newTestSubsonicClient(t, srv.URL)
+
+	for albums := lo; albums <= hi; albums++ {
+		fake.albums, fake.calls = albums, nil
+
+		// Act
+		got, err := c.albumCount(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "newest", lo, hi)
+
+		// Assert
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != albums {
+			t.Errorf("count = %d, want %d", got, albums)
+		}
+	}
+}
+
+func TestAlbumCountError(t *testing.T) {
+	// Arrange: the second call fails
+	calls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls++
+		if calls == 2 {
+			io.WriteString(w, `{"subsonic-response":{"status":"failed","version":"1.16.1","error":{"code":0,"message":"Generic error"}}}`)
+			return
+		}
+		io.WriteString(w, albumListJSON(0, 1))
+	}))
+	defer srv.Close()
+	c := newTestSubsonicClient(t, srv.URL)
+
+	// Act
+	got, err := c.albumCount(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "newest", 0, 1000)
+
+	// Assert: a count that is not complete is not returned
+	if err == nil {
+		t.Error("no error, want one")
+	}
+	if got != 0 {
+		t.Errorf("count = %d, want 0", got)
 	}
 }
 
