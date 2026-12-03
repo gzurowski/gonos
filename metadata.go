@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/xml"
+	"strings"
 
 	"github.com/gzurowski/gonos/internal/smapi"
 )
@@ -21,6 +22,7 @@ const (
 	itemContainer itemType = "container" // a generic list
 	itemAlbumList itemType = "albumList" // albums by different artists
 	itemArtist    itemType = "artist"    // an artist, which opens their albums
+	itemAlbum     itemType = "album"     // an album, which opens its tracks
 )
 
 // getMetadataResponse represents the response from the getMetadata API.
@@ -86,6 +88,9 @@ func (s *server) list(ctx context.Context, creds credentials, id string) ([]medi
 	case "artists":
 		return s.artistList(ctx, creds)
 	}
+	if artistID, ok := strings.CutPrefix(id, "artist:"); ok && artistID != "" {
+		return s.artistAlbumList(ctx, creds, artistID)
+	}
 	return nil, smapi.ErrItemNotFound
 }
 
@@ -100,6 +105,20 @@ func (s *server) artistList(ctx context.Context, creds credentials) ([]mediaColl
 	items := make([]mediaCollection, len(artists))
 	for i, a := range artists {
 		items[i] = mediaCollection{ID: "artist:" + a.ID, ItemType: itemArtist, Title: a.Name}
+	}
+	return items, nil
+}
+
+// artistAlbumList returns the albums of the artist with the given Subsonic ID.
+// Each one opens with the ID "album:" + its Subsonic ID.
+func (s *server) artistAlbumList(ctx context.Context, creds credentials, artistID string) ([]mediaCollection, error) {
+	albums, err := s.subsonic.artistAlbums(ctx, creds, artistID)
+	if err != nil {
+		return nil, err
+	}
+	items := make([]mediaCollection, len(albums))
+	for i, a := range albums {
+		items[i] = mediaCollection{ID: "album:" + a.ID, ItemType: itemAlbum, Title: a.Name}
 	}
 	return items, nil
 }

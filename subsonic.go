@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"time"
@@ -84,12 +85,27 @@ type subsonicResponse struct {
 			Artist []artist `json:"artist"`
 		} `json:"index"`
 	} `json:"artists"`
+
+	// Artist is the result of getArtist: one artist with their albums.
+	//
+	// See: https://opensubsonic.github.io/docs/responses/artistwithalbumsid3/
+	Artist struct {
+		Album []album `json:"album"`
+	} `json:"artist"`
 }
 
 // artist is an artist in the music library.
 //
 // See: https://opensubsonic.github.io/docs/responses/artistid3/
 type artist struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// album is an album in the music library.
+//
+// See: https://opensubsonic.github.io/docs/responses/albumid3/
+type album struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
 }
@@ -138,7 +154,7 @@ func newSubsonicClient(base *url.URL) *subsonicClient {
 //
 // See: https://opensubsonic.github.io/docs/endpoints/ping/
 func (c *subsonicClient) ping(ctx context.Context, creds credentials) error {
-	_, err := c.get(ctx, creds, "ping")
+	_, err := c.get(ctx, creds, "ping", nil)
 	return err
 }
 
@@ -146,7 +162,7 @@ func (c *subsonicClient) ping(ctx context.Context, creds credentials) error {
 //
 // See: https://opensubsonic.github.io/docs/endpoints/getartists/
 func (c *subsonicClient) artists(ctx context.Context, creds credentials) ([]artist, error) {
-	resp, err := c.get(ctx, creds, "getArtists")
+	resp, err := c.get(ctx, creds, "getArtists", nil)
 	if err != nil {
 		return nil, err
 	}
@@ -157,22 +173,38 @@ func (c *subsonicClient) artists(ctx context.Context, creds credentials) ([]arti
 	return all, nil
 }
 
+// artistAlbums returns the albums of the artist with the given ID, in the order of the server.
+//
+// See: https://opensubsonic.github.io/docs/endpoints/getartist/
+func (c *subsonicClient) artistAlbums(ctx context.Context, creds credentials, artistID string) ([]album, error) {
+	resp, err := c.get(ctx, creds, "getArtist", url.Values{"id": {artistID}})
+	if err != nil {
+		return nil, err
+	}
+	return resp.Artist.Album, nil
+}
+
 // get calls an API endpoint as the user in creds.
-func (c *subsonicClient) get(ctx context.Context, creds credentials, endpoint string) (*subsonicResponse, error) {
-	resp, err := c.do(ctx, creds, endpoint)
+func (c *subsonicClient) get(ctx context.Context, creds credentials, endpoint string, params url.Values) (*subsonicResponse, error) {
+	resp, err := c.do(ctx, creds, endpoint, params)
 	if err != nil {
 		return nil, fmt.Errorf("subsonic %s: %w", endpoint, err)
 	}
 	return resp, nil
 }
 
-func (c *subsonicClient) do(ctx context.Context, creds credentials, endpoint string) (*subsonicResponse, error) {
+func (c *subsonicClient) do(ctx context.Context, creds credentials, endpoint string, params url.Values) (*subsonicResponse, error) {
 	ctx, cancel := context.WithTimeout(ctx, subsonicTimeout)
 	defer cancel()
 
+	// The login is copied last, so that params cannot replace it.
+	query := url.Values{}
+	maps.Copy(query, params)
+	maps.Copy(query, creds.query())
+
 	// JoinPath returns a copy: the base URL is shared by all requests.
 	u := c.base.JoinPath("rest", endpoint)
-	u.RawQuery = creds.query().Encode()
+	u.RawQuery = query.Encode()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
 		return nil, withoutURL(err)
