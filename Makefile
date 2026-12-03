@@ -1,4 +1,4 @@
-.PHONY: build run test vet image clean
+.PHONY: build run test cover vet image clean
 
 build:
 	go build -o dist/gonos .
@@ -7,7 +7,10 @@ run:
 	go run .
 
 test:
-	go test -race ./...
+	go test -race -coverprofile=coverage.out ./...
+
+cover: test
+	go tool cover -html=coverage.out
 
 vet:
 	go vet ./...
@@ -16,4 +19,4 @@ image:
 	docker build -t gonos .
 
 clean:
-	rm -rf dist
+	rm -rf dist coverage.out
