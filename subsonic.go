@@ -107,6 +107,13 @@ type subsonicResponse struct {
 	AlbumList2 struct {
 		Album []album `json:"album"`
 	} `json:"albumList2"`
+
+	// Genres is the result of getGenres: all genres of the music library.
+	//
+	// See: https://opensubsonic.github.io/docs/responses/genres/
+	Genres struct {
+		Genre []genre `json:"genre"`
+	} `json:"genres"`
 }
 
 // artist is an artist in the music library.
@@ -137,6 +144,14 @@ type song struct {
 	// Duration is the length of the song in seconds.
 	Duration    int    `json:"duration"`
 	ContentType string `json:"contentType"`
+}
+
+// genre is a genre in the music library. It has no ID: its name identifies it.
+//
+// See: https://opensubsonic.github.io/docs/responses/genre/
+type genre struct {
+	Name       string `json:"value"`
+	AlbumCount int    `json:"albumCount"`
 }
 
 // subsonicError is an error reported by the Subsonic server.
@@ -264,6 +279,17 @@ func (c *subsonicClient) albumCount(ctx context.Context, creds credentials, list
 		lo = mid + 1
 	}
 	return lo, nil
+}
+
+// genres returns all genres, in the order of the server.
+//
+// See: https://opensubsonic.github.io/docs/endpoints/getgenres/
+func (c *subsonicClient) genres(ctx context.Context, creds credentials) ([]genre, error) {
+	resp, err := c.get(ctx, creds, "getGenres", nil)
+	if err != nil {
+		return nil, err
+	}
+	return resp.Genres.Genre, nil
 }
 
 // get calls an API endpoint as the user in creds.
