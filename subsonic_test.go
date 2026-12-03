@@ -188,6 +188,63 @@ func TestArtistsError(t *testing.T) {
 	}
 }
 
+func TestArtistAlbums(t *testing.T) {
+	// Arrange: an ID that would add a parameter if it were sent unescaped
+	const artistID = "16&u=mallory"
+	var got *url.URL
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = r.URL
+		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","artist":{"id":"16","name":"CARNÚN","albumCount":2,"album":[`+
+			`{"id":"al-2","name":"Second Album","artist":"CARNÚN","year":2012},{"id":"al-1","name":"First Album"}]}}}`)
+	}))
+	defer srv.Close()
+	c := newTestSubsonicClient(t, srv.URL)
+
+	// Act
+	albums, err := c.artistAlbums(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, artistID)
+
+	// Assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "/rest/getArtist"; got.Path != want {
+		t.Errorf("path = %q, want %q", got.Path, want)
+	}
+	query := got.Query()
+	if id := query.Get("id"); id != artistID {
+		t.Errorf("id = %q, want %q", id, artistID)
+	}
+	if !slices.Equal(query["u"], []string{"bob"}) {
+		t.Errorf("u = %q, want only %q", query["u"], "bob")
+	}
+	want := []album{{ID: "al-2", Name: "Second Album"}, {ID: "al-1", Name: "First Album"}}
+	if !slices.Equal(albums, want) {
+		t.Errorf("albums = %v, want %v", albums, want)
+	}
+}
+
+func TestGetKeepsLogin(t *testing.T) {
+	// Arrange
+	var got url.Values
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = r.URL.Query()
+		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1"}}`)
+	}))
+	defer srv.Close()
+	c := newTestSubsonicClient(t, srv.URL)
+
+	// Act: a parameter with the name of a login parameter
+	_, err := c.get(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "ping", url.Values{"u": {"mallory"}})
+
+	// Assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(got["u"], []string{"bob"}) {
+		t.Errorf("u = %q, want only %q", got["u"], "bob")
+	}
+}
+
 func TestPingErrorOmitsCredentials(t *testing.T) {
 	// Arrange: a server that refuses the connection
 	srv := httptest.NewServer(nil)
