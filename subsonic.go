@@ -121,6 +121,20 @@ type subsonicResponse struct {
 	//
 	// See: https://opensubsonic.github.io/docs/responses/child/
 	Song song `json:"song"`
+
+	// Playlists is the result of getPlaylists: the playlists that the user can play.
+	//
+	// See: https://opensubsonic.github.io/docs/responses/playlists/
+	Playlists struct {
+		Playlist []playlist `json:"playlist"`
+	} `json:"playlists"`
+
+	// Playlist is the result of getPlaylist: one playlist with its songs.
+	//
+	// See: https://opensubsonic.github.io/docs/responses/playlistwithsongs/
+	Playlist struct {
+		Entry []song `json:"entry"`
+	} `json:"playlist"`
 }
 
 // artist is an artist in the music library.
@@ -162,6 +176,14 @@ type song struct {
 type genre struct {
 	Name       string `json:"value"`
 	AlbumCount int    `json:"albumCount"`
+}
+
+// playlist is a playlist in the music library.
+//
+// See: https://opensubsonic.github.io/docs/responses/playlist/
+type playlist struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }
 
 // subsonicError is an error reported by the Subsonic server.
@@ -325,6 +347,28 @@ func (c *subsonicClient) genres(ctx context.Context, creds credentials) ([]genre
 		return nil, err
 	}
 	return resp.Genres.Genre, nil
+}
+
+// playlists returns the playlists that the user can play, in the order of the server.
+//
+// See: https://opensubsonic.github.io/docs/endpoints/getplaylists/
+func (c *subsonicClient) playlists(ctx context.Context, creds credentials) ([]playlist, error) {
+	resp, err := c.get(ctx, creds, "getPlaylists", nil)
+	if err != nil {
+		return nil, err
+	}
+	return resp.Playlists.Playlist, nil
+}
+
+// playlistSongs returns the songs of the playlist with the given ID, in the order of the playlist.
+//
+// See: https://opensubsonic.github.io/docs/endpoints/getplaylist/
+func (c *subsonicClient) playlistSongs(ctx context.Context, creds credentials, playlistID string) ([]song, error) {
+	resp, err := c.get(ctx, creds, "getPlaylist", url.Values{"id": {playlistID}})
+	if err != nil {
+		return nil, err
+	}
+	return resp.Playlist.Entry, nil
 }
 
 // streamStatuses are the HTTP statuses of a stream that a player can use.
