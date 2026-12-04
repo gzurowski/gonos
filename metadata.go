@@ -65,6 +65,9 @@ type mediaCollection struct {
 	ID       string   `xml:"id"`
 	ItemType itemType `xml:"itemType"`
 	Title    string   `xml:"title"`
+	// Artist and ArtistID name the artist of an album (optional).
+	Artist   string `xml:"artist,omitempty"`
+	ArtistID string `xml:"artistId,omitempty"`
 	// CanPlay lets the user play the collection as a whole (optional).
 	// Sonos then asks for all tracks below the collection, so Gonos sets it only for a collection that opens tracks.
 	CanPlay bool `xml:"canPlay,omitempty"`
@@ -84,8 +87,13 @@ type mediaMetadata struct {
 // trackMetadata describes a track.
 // The Sonos schema leaves all elements optional.
 type trackMetadata struct {
-	Artist string `xml:"artist,omitempty"`
-	Album  string `xml:"album,omitempty"`
+	// ArtistID and AlbumID let the Sonos app offer the artist and the album of the track.
+	//
+	// See: https://docs.sonos.com/sonos-demo/docs/album-artist
+	ArtistID string `xml:"artistId,omitempty"`
+	Artist   string `xml:"artist,omitempty"`
+	AlbumID  string `xml:"albumId,omitempty"`
+	Album    string `xml:"album,omitempty"`
 	// Duration is the length of the track in seconds.
 	Duration    int `xml:"duration,omitempty"`
 	TrackNumber int `xml:"trackNumber,omitempty"`
@@ -162,21 +170,56 @@ type getExtendedMetadataResponse struct {
 }
 
 // extendedMetadata is one item that the Sonos app shows more information about.
-// The Sonos schema also allows a mediaCollection in the place of the mediaMetadata.
+// The Sonos schema allows only one of the two elements.
 type extendedMetadata struct {
-	Metadata mediaMetadata `xml:"mediaMetadata"`
+	Collection *mediaCollection `xml:"mediaCollection"`
+	Metadata   *mediaMetadata   `xml:"mediaMetadata"`
 }
 
-// getExtendedMetadata returns the track with the given ID.
+// getExtendedMetadata returns the artist, the album or the track with the given ID.
 // The Sonos app asks for it to show more information about an item.
 //
 // See: https://docs.sonos.com/docs/getextendedmetadata
 func (s *server) getExtendedMetadata(ctx context.Context, creds credentials, id string) (getExtendedMetadataResponse, error) {
-	item, err := s.track(ctx, creds, id)
+	item, err := s.extendedItem(ctx, creds, id)
 	if err != nil {
 		return getExtendedMetadataResponse{}, err
 	}
-	return getExtendedMetadataResponse{Result: extendedMetadata{Metadata: item}}, nil
+	return getExtendedMetadataResponse{Result: item}, nil
+}
+
+// extendedItem returns the item with the given ID.
+// An ID that is not the ID of an artist or of an album must be the ID of a track.
+func (s *server) extendedItem(ctx context.Context, creds credentials, id string) (extendedMetadata, error) {
+	if artistID, ok := strings.CutPrefix(id, "artist:"); ok && artistID != "" {
+		return s.extendedArtist(ctx, creds, artistID)
+	}
+	if albumID, ok := strings.CutPrefix(id, "album:"); ok && albumID != "" {
+		return s.extendedAlbum(ctx, creds, albumID)
+	}
+	item, err := s.track(ctx, creds, id)
+	if err != nil {
+		return extendedMetadata{}, err
+	}
+	return extendedMetadata{Metadata: &item}, nil
+}
+
+// extendedArtist returns the item of the artist with the given Subsonic ID.
+func (s *server) extendedArtist(ctx context.Context, creds credentials, artistID string) (extendedMetadata, error) {
+	a, err := s.subsonic.artist(ctx, creds, artistID)
+	if err != nil {
+		return extendedMetadata{}, subsonicFault(err)
+	}
+	return extendedMetadata{Collection: new(artistItem(a))}, nil
+}
+
+// extendedAlbum returns the item of the album with the given Subsonic ID.
+func (s *server) extendedAlbum(ctx context.Context, creds credentials, albumID string) (extendedMetadata, error) {
+	a, err := s.subsonic.album(ctx, creds, albumID)
+	if err != nil {
+		return extendedMetadata{}, subsonicFault(err)
+	}
+	return extendedMetadata{Collection: new(albumItem(a))}, nil
 }
 
 // track returns the item of the track with the given ID, read from Subsonic as the user in creds.
@@ -238,7 +281,6 @@ func (s *server) list(ctx context.Context, creds credentials, id string) (mediaL
 }
 
 // artistList returns the artists of the user.
-// Each one opens with the ID "artist:" + its Subsonic ID.
 // Subsonic has no pages for artists, so every page reads the whole list.
 func (s *server) artistList(ctx context.Context, creds credentials) (mediaList, error) {
 	artists, err := s.subsonic.artists(ctx, creds)
@@ -247,9 +289,15 @@ func (s *server) artistList(ctx context.Context, creds credentials) (mediaList, 
 	}
 	items := make([]mediaCollection, len(artists))
 	for i, a := range artists {
-		items[i] = mediaCollection{ID: "artist:" + a.ID, ItemType: itemArtist, Title: a.Name}
+		items[i] = artistItem(a)
 	}
 	return mediaList{Collections: items}, nil
+}
+
+// artistItem returns the item for an artist.
+// It opens with the ID "artist:" + the Subsonic ID of the artist.
+func artistItem(a artist) mediaCollection {
+	return mediaCollection{ID: "artist:" + a.ID, ItemType: itemArtist, Title: a.Name}
 }
 
 // artistAlbumList returns the albums of the artist with the given Subsonic ID.
@@ -301,13 +349,25 @@ func (s *server) albumListPage(ctx context.Context, creds credentials, list albu
 }
 
 // albumItems returns one item for each album.
-// Each one opens with the ID "album:" + its Subsonic ID.
 func albumItems(albums []album) []mediaCollection {
 	items := make([]mediaCollection, len(albums))
 	for i, a := range albums {
-		items[i] = mediaCollection{ID: "album:" + a.ID, ItemType: itemAlbum, Title: a.Name, CanPlay: true}
+		items[i] = albumItem(a)
 	}
 	return items
+}
+
+// albumItem returns the item for an album.
+// It opens with the ID "album:" + the Subsonic ID of the album.
+func albumItem(a album) mediaCollection {
+	return mediaCollection{
+		ID:       "album:" + a.ID,
+		ItemType: itemAlbum,
+		Title:    a.Name,
+		Artist:   a.Artist,
+		ArtistID: prefixedID("artist:", a.ArtistID),
+		CanPlay:  true,
+	}
 }
 
 // genreList returns the genres that have albums, sorted by name.
@@ -387,8 +447,24 @@ func trackItem(sg song) mediaMetadata {
 		ItemType: itemTrack,
 		Title:    sg.Title,
 		MimeType: mimeType(sg),
-		Track:    trackMetadata{Artist: sg.Artist, Album: sg.Album, Duration: sg.Duration, TrackNumber: sg.Track},
+		Track: trackMetadata{
+			ArtistID:    prefixedID("artist:", sg.ArtistID),
+			Artist:      sg.Artist,
+			AlbumID:     prefixedID("album:", sg.AlbumID),
+			Album:       sg.Album,
+			Duration:    sg.Duration,
+			TrackNumber: sg.Track,
+		},
 	}
+}
+
+// prefixedID returns the prefix + the Subsonic ID of an item.
+// Without a Subsonic ID it returns "", because the prefix alone is the ID of no item.
+func prefixedID(prefix, subsonicID string) string {
+	if subsonicID == "" {
+		return ""
+	}
+	return prefix + subsonicID
 }
 
 // sonosMimeTypes maps a type that a Subsonic server sends to the name

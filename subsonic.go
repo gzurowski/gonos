@@ -153,6 +153,9 @@ type artist struct {
 type album struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
+	// Artist and ArtistID are empty when the server knows no artist of the album.
+	Artist   string `json:"artist"`
+	ArtistID string `json:"artistId"`
 }
 
 // song is a song in the music library.
@@ -163,7 +166,10 @@ type song struct {
 	Title  string `json:"title"`
 	Artist string `json:"artist"`
 	Album  string `json:"album"`
-	Track  int    `json:"track"`
+	// ArtistID and AlbumID are empty when the server sends no ID.
+	ArtistID string `json:"artistId"`
+	AlbumID  string `json:"albumId"`
+	Track    int    `json:"track"`
 	// Duration is the length of the song in seconds.
 	Duration    int    `json:"duration"`
 	ContentType string `json:"contentType"`

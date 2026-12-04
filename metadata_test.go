@@ -112,7 +112,7 @@ func TestGetMetadataArtistAlbums(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotID = r.URL.Query().Get("id")
 		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","artist":{"id":"16","name":"CARNÚN","album":[`+
-			`{"id":"al-2","name":"Second Album"},{"id":"al-1","name":"First Album"}]}}}`)
+			`{"id":"al-2","name":"Second Album"},{"id":"al-1","name":"First Album","artist":"CARNÚN","artistId":"16"}]}}}`)
 	}))
 	defer srv.Close()
 	s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
@@ -133,7 +133,8 @@ func TestGetMetadataArtistAlbums(t *testing.T) {
 	}
 	want := `<getMetadataResponse xmlns="http://www.sonos.com/Services/1.1"><getMetadataResult>` +
 		`<index>1</index><count>1</count><total>2</total>` +
-		`<mediaCollection><id>album:al-1</id><itemType>album</itemType><title>First Album</title><canPlay>true</canPlay></mediaCollection>` +
+		`<mediaCollection><id>album:al-1</id><itemType>album</itemType><title>First Album</title>` +
+		`<artist>CARNÚN</artist><artistId>artist:16</artistId><canPlay>true</canPlay></mediaCollection>` +
 		`</getMetadataResult></getMetadataResponse>`
 	if string(got) != want {
 		t.Errorf("response = %s, want %s", got, want)
@@ -147,7 +148,8 @@ func TestGetMetadataAlbumTracks(t *testing.T) {
 		gotID = r.URL.Query().Get("id")
 		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","album":{"id":"al-1","name":"First Album","song":[`+
 			`{"id":"tr-1","title":"First Song"},`+
-			`{"id":"tr-2","title":"Second Song","album":"First Album","artist":"CARNÚN","track":2,"duration":215,"contentType":"audio/flac"}]}}}`)
+			`{"id":"tr-2","title":"Second Song","album":"First Album","albumId":"al-1","artist":"CARNÚN","artistId":"ar-1",`+
+			`"track":2,"duration":215,"contentType":"audio/flac"}]}}}`)
 	}))
 	defer srv.Close()
 	s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
@@ -169,7 +171,8 @@ func TestGetMetadataAlbumTracks(t *testing.T) {
 	want := `<getMetadataResponse xmlns="http://www.sonos.com/Services/1.1"><getMetadataResult>` +
 		`<index>1</index><count>1</count><total>2</total>` +
 		`<mediaMetadata><id>track:tr-2</id><itemType>track</itemType><title>Second Song</title><mimeType>audio/flac</mimeType>` +
-		`<trackMetadata><artist>CARNÚN</artist><album>First Album</album><duration>215</duration><trackNumber>2</trackNumber></trackMetadata>` +
+		`<trackMetadata><artistId>artist:ar-1</artistId><artist>CARNÚN</artist><albumId>album:al-1</albumId><album>First Album</album>` +
+		`<duration>215</duration><trackNumber>2</trackNumber></trackMetadata>` +
 		`</mediaMetadata></getMetadataResult></getMetadataResponse>`
 	if string(got) != want {
 		t.Errorf("response = %s, want %s", got, want)
@@ -641,7 +644,8 @@ func TestGetMediaMetadata(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotID, gotUser = r.URL.Query().Get("id"), r.URL.Query().Get("u")
 		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","song":`+
-			`{"id":"tr-2","title":"Second Song","album":"First Album","artist":"CARNÚN","track":2,"duration":215,"contentType":"audio/flac"}}}`)
+			`{"id":"tr-2","title":"Second Song","album":"First Album","albumId":"al-1","artist":"CARNÚN","artistId":"ar-1",`+
+			`"track":2,"duration":215,"contentType":"audio/flac"}}}`)
 	}))
 	defer srv.Close()
 	s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
@@ -665,7 +669,8 @@ func TestGetMediaMetadata(t *testing.T) {
 	}
 	want := `<getMediaMetadataResponse xmlns="http://www.sonos.com/Services/1.1"><getMediaMetadataResult>` +
 		`<id>track:tr-2</id><itemType>track</itemType><title>Second Song</title><mimeType>audio/flac</mimeType>` +
-		`<trackMetadata><artist>CARNÚN</artist><album>First Album</album><duration>215</duration><trackNumber>2</trackNumber></trackMetadata>` +
+		`<trackMetadata><artistId>artist:ar-1</artistId><artist>CARNÚN</artist><albumId>album:al-1</albumId><album>First Album</album>` +
+		`<duration>215</duration><trackNumber>2</trackNumber></trackMetadata>` +
 		`</getMediaMetadataResult></getMediaMetadataResponse>`
 	if string(got) != want {
 		t.Errorf("response = %s, want %s", got, want)
@@ -714,39 +719,110 @@ func TestGetMediaMetadataNotFound(t *testing.T) {
 }
 
 func TestGetExtendedMetadata(t *testing.T) {
-	// Arrange
-	var gotID, gotUser string
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		gotID, gotUser = r.URL.Query().Get("id"), r.URL.Query().Get("u")
-		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","song":`+
-			`{"id":"tr-2","title":"Second Song","album":"First Album","artist":"CARNÚN","track":2,"duration":215,"contentType":"audio/flac"}}}`)
+	tests := []struct {
+		name   string
+		id     string
+		result string // what Subsonic answers
+		wantID string // the ID that Subsonic is asked for
+		want   string // the content of getExtendedMetadataResult
+	}{
+		{
+			name:   "artist",
+			id:     "artist:ar-1",
+			result: `"artist":{"id":"ar-1","name":"CARNÚN","album":[{"id":"al-1","name":"First Album"}]}`,
+			wantID: "ar-1",
+			want:   `<mediaCollection><id>artist:ar-1</id><itemType>artist</itemType><title>CARNÚN</title></mediaCollection>`,
+		},
+		{
+			name:   "album",
+			id:     "album:al-1",
+			result: `"album":{"id":"al-1","name":"First Album","artist":"CARNÚN","artistId":"ar-1","song":[{"id":"tr-1","title":"First Song"}]}`,
+			wantID: "al-1",
+			want: `<mediaCollection><id>album:al-1</id><itemType>album</itemType><title>First Album</title>` +
+				`<artist>CARNÚN</artist><artistId>artist:ar-1</artistId><canPlay>true</canPlay></mediaCollection>`,
+		},
+		{
+			// Gonic sends no artist for an album that has no album artist.
+			name:   "album without an artist",
+			id:     "album:al-2",
+			result: `"album":{"id":"al-2","name":"Second Album","song":[{"id":"tr-4","title":"Fourth Song"}]}`,
+			wantID: "al-2",
+			want:   `<mediaCollection><id>album:al-2</id><itemType>album</itemType><title>Second Album</title><canPlay>true</canPlay></mediaCollection>`,
+		},
+		{
+			name: "track",
+			id:   "track:tr-2",
+			result: `"song":{"id":"tr-2","title":"Second Song","album":"First Album","albumId":"al-1","artist":"CARNÚN","artistId":"ar-1",` +
+				`"track":2,"duration":215,"contentType":"audio/flac"}`,
+			wantID: "tr-2",
+			want: `<mediaMetadata><id>track:tr-2</id><itemType>track</itemType><title>Second Song</title><mimeType>audio/flac</mimeType>` +
+				`<trackMetadata><artistId>artist:ar-1</artistId><artist>CARNÚN</artist><albumId>album:al-1</albumId><album>First Album</album>` +
+				`<duration>215</duration><trackNumber>2</trackNumber></trackMetadata></mediaMetadata>`,
+		},
+		{
+			name:   "track without an artist",
+			id:     "track:tr-3",
+			result: `"song":{"id":"tr-3","title":"Third Song","album":"First Album","albumId":"al-1","track":3,"duration":90,"contentType":"audio/mpeg"}`,
+			wantID: "tr-3",
+			want: `<mediaMetadata><id>track:tr-3</id><itemType>track</itemType><title>Third Song</title><mimeType>audio/mpeg</mimeType>` +
+				`<trackMetadata><albumId>album:al-1</albumId><album>First Album</album><duration>90</duration><trackNumber>3</trackNumber></trackMetadata></mediaMetadata>`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			var gotID, gotUser string
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				gotID, gotUser = r.URL.Query().Get("id"), r.URL.Query().Get("u")
+				io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1",`+tt.result+`}}`)
+			}))
+			defer srv.Close()
+			s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
+
+			// Act
+			resp, err := s.getExtendedMetadata(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, tt.id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := xml.Marshal(resp)
+
+			// Assert: Subsonic is asked for the item in the ID, as the user in the token
+			if err != nil {
+				t.Fatal(err)
+			}
+			if gotID != tt.wantID {
+				t.Errorf("Subsonic ID = %q, want %q", gotID, tt.wantID)
+			}
+			if gotUser != "bob" {
+				t.Errorf("user = %q, want %q", gotUser, "bob")
+			}
+			want := `<getExtendedMetadataResponse xmlns="http://www.sonos.com/Services/1.1"><getExtendedMetadataResult>` +
+				tt.want + `</getExtendedMetadataResult></getExtendedMetadataResponse>`
+			if string(got) != want {
+				t.Errorf("response = %s, want %s", got, want)
+			}
+		})
+	}
+}
+
+func TestGetExtendedMetadataNotFound(t *testing.T) {
+	// Arrange: the error code of Gonic for an item that is not in the library
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		io.WriteString(w, `{"subsonic-response":{"status":"failed","version":"1.16.1","error":{"code":70,"message":"not found"}}}`)
 	}))
 	defer srv.Close()
 	s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
 
-	// Act
-	resp, err := s.getExtendedMetadata(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "track:tr-2")
-	if err != nil {
-		t.Fatal(err)
-	}
-	got, err := xml.Marshal(resp)
+	for _, id := range []string{"artist:ar-9", "album:al-9", "track:tr-9"} {
+		t.Run(id, func(t *testing.T) {
+			// Act
+			_, err := s.getExtendedMetadata(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, id)
 
-	// Assert: Subsonic is asked for the song in the ID, as the user in the token
-	if err != nil {
-		t.Fatal(err)
-	}
-	if gotID != "tr-2" {
-		t.Errorf("song ID = %q, want %q", gotID, "tr-2")
-	}
-	if gotUser != "bob" {
-		t.Errorf("user = %q, want %q", gotUser, "bob")
-	}
-	want := `<getExtendedMetadataResponse xmlns="http://www.sonos.com/Services/1.1"><getExtendedMetadataResult><mediaMetadata>` +
-		`<id>track:tr-2</id><itemType>track</itemType><title>Second Song</title><mimeType>audio/flac</mimeType>` +
-		`<trackMetadata><artist>CARNÚN</artist><album>First Album</album><duration>215</duration><trackNumber>2</trackNumber></trackMetadata>` +
-		`</mediaMetadata></getExtendedMetadataResult></getExtendedMetadataResponse>`
-	if string(got) != want {
-		t.Errorf("response = %s, want %s", got, want)
+			// Assert
+			if !errors.Is(err, smapi.ErrItemNotFound) {
+				t.Errorf("err = %v, want %v", err, smapi.ErrItemNotFound)
+			}
+		})
 	}
 }
 
@@ -757,8 +833,13 @@ func TestGetExtendedMetadataRejects(t *testing.T) {
 	}{
 		{"no ID", ""},
 		{"no prefix", "tr-2"},
+		{"artist without an ID", "artist:"},
+		{"album without an ID", "album:"},
 		{"track without an ID", "track:"},
+		{"prefix in another case", "Album:al-1"},
 		{"menu entry", "artists"},
+		{"album list", "albums:newest"},
+		{"playlist", "playlist:pl-1"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
