@@ -587,6 +587,33 @@ func TestGetMediaMetadataNotFound(t *testing.T) {
 	}
 }
 
+func TestTrackItemMimeType(t *testing.T) {
+	tests := []struct {
+		name string
+		song song
+		want string
+	}{
+		{"type of the file", song{ContentType: "audio/mpeg"}, "audio/mpeg"},
+		{"type of the converted stream", song{ContentType: "audio/flac", TranscodedContentType: "audio/mpeg"}, "audio/mpeg"},
+		{"other name for FLAC", song{ContentType: "audio/x-flac"}, "audio/flac"},
+		{"other name for Ogg", song{ContentType: "audio/ogg"}, "application/ogg"},
+		{"converted stream with another name", song{ContentType: "audio/flac", TranscodedContentType: "audio/ogg"}, "application/ogg"},
+		{"type that Sonos does not list", song{ContentType: "audio/x-wav"}, "audio/x-wav"},
+		{"no type", song{}, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			got := trackItem(tt.song).MimeType
+
+			// Assert
+			if got != tt.want {
+				t.Errorf("mimeType = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestRootMenu(t *testing.T) {
 	seen := map[string]bool{}
 	for _, entry := range rootMenu {

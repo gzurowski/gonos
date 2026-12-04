@@ -265,7 +265,8 @@ func TestSong(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		got = r.URL
 		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","song":`+
-			`{"id":"tr-2","title":"Second Song","isDir":false,"album":"First Album","artist":"CARNÚN","track":2,"duration":215,"suffix":"flac","contentType":"audio/flac"}}}`)
+			`{"id":"tr-2","title":"Second Song","isDir":false,"album":"First Album","artist":"CARNÚN","track":2,"duration":215,"suffix":"flac","contentType":"audio/flac",`+
+			`"transcodedSuffix":"mp3","transcodedContentType":"audio/mpeg"}}}`)
 	}))
 	defer srv.Close()
 	c := newTestSubsonicClient(t, srv.URL)
@@ -283,7 +284,10 @@ func TestSong(t *testing.T) {
 	if id := got.Query().Get("id"); id != "tr-2" {
 		t.Errorf("id = %q, want %q", id, "tr-2")
 	}
-	want := song{ID: "tr-2", Title: "Second Song", Artist: "CARNÚN", Album: "First Album", Track: 2, Duration: 215, ContentType: "audio/flac"}
+	want := song{
+		ID: "tr-2", Title: "Second Song", Artist: "CARNÚN", Album: "First Album", Track: 2, Duration: 215,
+		ContentType: "audio/flac", TranscodedContentType: "audio/mpeg",
+	}
 	if sg != want {
 		t.Errorf("song = %+v, want %+v", sg, want)
 	}

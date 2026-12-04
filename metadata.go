@@ -306,9 +306,28 @@ func trackItem(sg song) mediaMetadata {
 		ID:       "track:" + sg.ID,
 		ItemType: itemTrack,
 		Title:    sg.Title,
-		MimeType: sg.ContentType,
+		MimeType: mimeType(sg),
 		Track:    trackMetadata{Artist: sg.Artist, Album: sg.Album, Duration: sg.Duration, TrackNumber: sg.Track},
 	}
+}
+
+// sonosMimeTypes maps a type that a Subsonic server sends to the name
+// that Sonos lists for the same format.
+//
+// See: https://docs.sonos.com/docs/supported-audio-formats
+var sonosMimeTypes = map[string]string{
+	"audio/x-flac": "audio/flac",
+	"audio/ogg":    "application/ogg",
+}
+
+// mimeType returns the type of the audio that the player gets for a song.
+func mimeType(sg song) string {
+	// A song that Subsonic converts has the type of the stream in TranscodedContentType.
+	t := cmp.Or(sg.TranscodedContentType, sg.ContentType)
+	if name, ok := sonosMimeTypes[t]; ok {
+		return name
+	}
+	return t
 }
 
 // page returns the part of the list l that a request asks for: at most count items

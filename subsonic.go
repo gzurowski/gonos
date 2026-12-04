@@ -151,6 +151,9 @@ type song struct {
 	// Duration is the length of the song in seconds.
 	Duration    int    `json:"duration"`
 	ContentType string `json:"contentType"`
+	// TranscodedContentType is the type of the stream when Subsonic converts the song.
+	// It is empty when Subsonic sends the file as it is.
+	TranscodedContentType string `json:"transcodedContentType"`
 }
 
 // genre is a genre in the music library. It has no ID: its name identifies it.
