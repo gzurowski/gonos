@@ -116,6 +116,11 @@ type subsonicResponse struct {
 	Genres struct {
 		Genre []genre `json:"genre"`
 	} `json:"genres"`
+
+	// Song is the result of getSong: one song.
+	//
+	// See: https://opensubsonic.github.io/docs/responses/child/
+	Song song `json:"song"`
 }
 
 // artist is an artist in the music library.
@@ -239,6 +244,21 @@ func (c *subsonicClient) albumSongs(ctx context.Context, creds credentials, albu
 		return nil, err
 	}
 	return resp.Album.Song, nil
+}
+
+// song returns the song with the given ID.
+//
+// See: https://opensubsonic.github.io/docs/endpoints/getsong/
+func (c *subsonicClient) song(ctx context.Context, creds credentials, songID string) (song, error) {
+	resp, err := c.get(ctx, creds, "getSong", url.Values{"id": {songID}})
+	if err != nil {
+		return song{}, err
+	}
+
+	if resp.Song.ID == "" {
+		return song{}, errors.New("subsonic getSong: no song in the response")
+	}
+	return resp.Song, nil
 }
 
 // albumList selects one album list of getAlbumList2.

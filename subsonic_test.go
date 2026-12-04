@@ -259,6 +259,53 @@ func TestAlbumSongs(t *testing.T) {
 	}
 }
 
+func TestSong(t *testing.T) {
+	// Arrange
+	var got *url.URL
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = r.URL
+		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","song":`+
+			`{"id":"tr-2","title":"Second Song","isDir":false,"album":"First Album","artist":"CARNÚN","track":2,"duration":215,"suffix":"flac","contentType":"audio/flac"}}}`)
+	}))
+	defer srv.Close()
+	c := newTestSubsonicClient(t, srv.URL)
+
+	// Act
+	sg, err := c.song(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "tr-2")
+
+	// Assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "/rest/getSong"; got.Path != want {
+		t.Errorf("path = %q, want %q", got.Path, want)
+	}
+	if id := got.Query().Get("id"); id != "tr-2" {
+		t.Errorf("id = %q, want %q", id, "tr-2")
+	}
+	want := song{ID: "tr-2", Title: "Second Song", Artist: "CARNÚN", Album: "First Album", Track: 2, Duration: 215, ContentType: "audio/flac"}
+	if sg != want {
+		t.Errorf("song = %+v, want %+v", sg, want)
+	}
+}
+
+func TestSongRejectsEmptyResponse(t *testing.T) {
+	// Arrange: an answer that is not an error and has no song
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1"}}`)
+	}))
+	defer srv.Close()
+	c := newTestSubsonicClient(t, srv.URL)
+
+	// Act
+	_, err := c.song(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "tr-2")
+
+	// Assert
+	if err == nil {
+		t.Error("err = nil, want an error")
+	}
+}
+
 // fakeAlbumList is a Subsonic server with one list of albums, which have
 // the IDs "al-0", "al-1" and so on. It keeps the query of each call.
 type fakeAlbumList struct {
