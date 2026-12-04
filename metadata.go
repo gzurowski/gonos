@@ -127,6 +127,31 @@ func (s *server) getMetadata(ctx context.Context, creds credentials, id string, 
 	return getMetadataResponse{Result: l}, nil
 }
 
+// getMediaMetadataResponse represents the response from the getMediaMetadata API.
+// It contains one track.
+//
+// See: https://docs.sonos.com/docs/getmediametadata
+type getMediaMetadataResponse struct {
+	XMLName xml.Name      `xml:"http://www.sonos.com/Services/1.1 getMediaMetadataResponse"`
+	Result  mediaMetadata `xml:"getMediaMetadataResult"`
+}
+
+// getMediaMetadata returns the track with the given ID.
+// The player asks for it when it plays the track.
+//
+// See: https://docs.sonos.com/docs/getmediametadata
+func (s *server) getMediaMetadata(ctx context.Context, creds credentials, id string) (getMediaMetadataResponse, error) {
+	songID, ok := strings.CutPrefix(id, "track:")
+	if !ok || songID == "" {
+		return getMediaMetadataResponse{}, smapi.ErrItemNotFound
+	}
+	sg, err := s.subsonic.song(ctx, creds, songID)
+	if err != nil {
+		return getMediaMetadataResponse{}, subsonicFault(err)
+	}
+	return getMediaMetadataResponse{Result: trackItem(sg)}, nil
+}
+
 // listPage returns the page of the list with the given ID that a request asks for.
 // An album list can be very long, so Subsonic cuts its page.
 // gonos reads every other list as a whole and cuts the page itself.
@@ -262,7 +287,6 @@ func (s *server) genreList(ctx context.Context, creds credentials) (mediaList, e
 }
 
 // albumTrackList returns the tracks of the album with the given Subsonic ID.
-// Each one has the ID "track:" + its Subsonic ID.
 func (s *server) albumTrackList(ctx context.Context, creds credentials, albumID string) (mediaList, error) {
 	songs, err := s.subsonic.albumSongs(ctx, creds, albumID)
 	if err != nil {
@@ -270,15 +294,21 @@ func (s *server) albumTrackList(ctx context.Context, creds credentials, albumID 
 	}
 	items := make([]mediaMetadata, len(songs))
 	for i, sg := range songs {
-		items[i] = mediaMetadata{
-			ID:       "track:" + sg.ID,
-			ItemType: itemTrack,
-			Title:    sg.Title,
-			MimeType: sg.ContentType,
-			Track:    trackMetadata{Artist: sg.Artist, Album: sg.Album, Duration: sg.Duration, TrackNumber: sg.Track},
-		}
+		items[i] = trackItem(sg)
 	}
 	return mediaList{Metadata: items}, nil
+}
+
+// trackItem returns the item for a song.
+// It has the ID "track:" + the Subsonic ID of the song.
+func trackItem(sg song) mediaMetadata {
+	return mediaMetadata{
+		ID:       "track:" + sg.ID,
+		ItemType: itemTrack,
+		Title:    sg.Title,
+		MimeType: sg.ContentType,
+		Track:    trackMetadata{Artist: sg.Artist, Album: sg.Album, Duration: sg.Duration, TrackNumber: sg.Track},
+	}
 }
 
 // page returns the part of the list l that a request asks for: at most count items
