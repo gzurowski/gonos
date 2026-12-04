@@ -69,6 +69,8 @@ func (s *server) dispatch(ctx context.Context, req smapi.Request, token string) 
 	switch req.XMLName.Local {
 	case "getMetadata":
 		return s.getMetadata(ctx, creds, req.ID, req.Index, req.Count)
+	case "getMediaURI":
+		return s.getMediaURI(token, req.ID)
 	}
 	return nil, errors.New("unsupported operation")
 }
