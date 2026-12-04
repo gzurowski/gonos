@@ -137,6 +137,7 @@ func (s *server) routes() http.Handler {
 	mux.HandleFunc("POST /ws/sonos", s.handleSOAP)
 	mux.HandleFunc("GET /login", s.handleLoginPage)
 	mux.HandleFunc("POST /login", s.handleLogin)
+	mux.HandleFunc("GET /stream/{id}", s.handleStream)
 
 	return mux
 }
