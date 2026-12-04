@@ -236,6 +236,29 @@ func TestHandleSOAPGetMediaMetadata(t *testing.T) {
 	}
 }
 
+func TestHandleSOAPGetExtendedMetadata(t *testing.T) {
+	// Arrange
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","song":{"id":"42","title":"First Song"}}}`)
+	}))
+	defer srv.Close()
+	s := &server{tokens: newTestTokenSealer(t, 1), subsonic: newTestSubsonicClient(t, srv.URL)}
+	rec := httptest.NewRecorder()
+	body := soapEnvelopeWithToken(storedToken, `<getExtendedMetadata xmlns="http://www.sonos.com/Services/1.1"><id>track:42</id></getExtendedMetadata>`)
+	req := httptest.NewRequest(http.MethodPost, "/ws/sonos", strings.NewReader(body))
+
+	// Act
+	s.routes().ServeHTTP(rec, req)
+
+	// Assert
+	if rec.Code != http.StatusOK {
+		t.Errorf("status %d, want %d", rec.Code, http.StatusOK)
+	}
+	if want := "<getExtendedMetadataResult><mediaMetadata><id>track:42</id><itemType>track</itemType><title>First Song</title>"; !strings.Contains(rec.Body.String(), want) {
+		t.Errorf("body = %s, want it to contain %s", rec.Body, want)
+	}
+}
+
 func TestHandleSOAPAddsToRequestLine(t *testing.T) {
 	getPage := getMetadataRequest("root", 0, 100)
 	tests := []struct {

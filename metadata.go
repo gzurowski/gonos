@@ -145,15 +145,52 @@ type getMediaMetadataResponse struct {
 //
 // See: https://docs.sonos.com/docs/getmediametadata
 func (s *server) getMediaMetadata(ctx context.Context, creds credentials, id string) (getMediaMetadataResponse, error) {
+	item, err := s.track(ctx, creds, id)
+	if err != nil {
+		return getMediaMetadataResponse{}, err
+	}
+	return getMediaMetadataResponse{Result: item}, nil
+}
+
+// getExtendedMetadataResponse represents the response from the getExtendedMetadata API.
+// It contains one item.
+//
+// See: https://docs.sonos.com/docs/getextendedmetadata
+type getExtendedMetadataResponse struct {
+	XMLName xml.Name         `xml:"http://www.sonos.com/Services/1.1 getExtendedMetadataResponse"`
+	Result  extendedMetadata `xml:"getExtendedMetadataResult"`
+}
+
+// extendedMetadata is one item that the Sonos app shows more information about.
+// The Sonos schema also allows a mediaCollection in the place of the mediaMetadata.
+type extendedMetadata struct {
+	Metadata mediaMetadata `xml:"mediaMetadata"`
+}
+
+// getExtendedMetadata returns the track with the given ID.
+// The Sonos app asks for it to show more information about an item.
+//
+// See: https://docs.sonos.com/docs/getextendedmetadata
+func (s *server) getExtendedMetadata(ctx context.Context, creds credentials, id string) (getExtendedMetadataResponse, error) {
+	item, err := s.track(ctx, creds, id)
+	if err != nil {
+		return getExtendedMetadataResponse{}, err
+	}
+	return getExtendedMetadataResponse{Result: extendedMetadata{Metadata: item}}, nil
+}
+
+// track returns the item of the track with the given ID, read from Subsonic as the user in creds.
+// Only "track:" + a Subsonic ID is the ID of a track.
+func (s *server) track(ctx context.Context, creds credentials, id string) (mediaMetadata, error) {
 	songID, ok := strings.CutPrefix(id, "track:")
 	if !ok || songID == "" {
-		return getMediaMetadataResponse{}, smapi.ErrItemNotFound
+		return mediaMetadata{}, smapi.ErrItemNotFound
 	}
 	sg, err := s.subsonic.song(ctx, creds, songID)
 	if err != nil {
-		return getMediaMetadataResponse{}, subsonicFault(err)
+		return mediaMetadata{}, subsonicFault(err)
 	}
-	return getMediaMetadataResponse{Result: trackItem(sg)}, nil
+	return trackItem(sg), nil
 }
 
 // listPage returns the page of the list with the given ID that a request asks for.
