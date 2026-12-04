@@ -505,6 +505,125 @@ func TestGenres(t *testing.T) {
 	}
 }
 
+func TestStream(t *testing.T) {
+	tests := []struct {
+		name      string
+		byteRange string
+		wantRange []string // the Range headers that the server gets
+		status    int
+	}{
+		{"whole song", "", nil, http.StatusOK},
+		{"part of the song", "bytes=2-", []string{"bytes=2-"}, http.StatusPartialContent},
+		{"range that the song does not have", "bytes=9-", []string{"bytes=9-"}, http.StatusRequestedRangeNotSatisfiable},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			var gotURL *url.URL
+			var gotHeader http.Header
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				gotURL, gotHeader = r.URL, r.Header
+				w.Header().Set("Content-Type", "audio/flac")
+				w.WriteHeader(tt.status)
+				io.WriteString(w, "audio")
+			}))
+			defer srv.Close()
+			c := newTestSubsonicClient(t, srv.URL)
+
+			// Act
+			resp, err := c.stream(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "tr-7", tt.byteRange)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer resp.Body.Close()
+			body, err := io.ReadAll(resp.Body)
+
+			// Assert
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := "/rest/stream"; gotURL.Path != want {
+				t.Errorf("path = %q, want %q", gotURL.Path, want)
+			}
+			if want := "c=gonos&f=json&id=tr-7&s=def&t=abc&u=bob&v=1.16.1"; gotURL.RawQuery != want {
+				t.Errorf("query = %q, want %q", gotURL.RawQuery, want)
+			}
+			if got, want := gotHeader.Get("Accept-Encoding"), "identity"; got != want {
+				t.Errorf("Accept-Encoding = %q, want %q", got, want)
+			}
+			if got := gotHeader["Range"]; !slices.Equal(got, tt.wantRange) {
+				t.Errorf("Range = %q, want %q", got, tt.wantRange)
+			}
+			if resp.StatusCode != tt.status {
+				t.Errorf("status %d, want %d", resp.StatusCode, tt.status)
+			}
+			if got, want := resp.Header.Get("Content-Type"), "audio/flac"; got != want {
+				t.Errorf("Content-Type = %q, want %q", got, want)
+			}
+			if got, want := string(body), "audio"; got != want {
+				t.Errorf("body = %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+func TestStreamRejectsStatus(t *testing.T) {
+	tests := []struct {
+		name   string
+		status int
+	}{
+		// The other path of the fake server answers with status 200, so a followed redirect shows.
+		{"redirect", http.StatusFound},
+		{"not found", http.StatusNotFound},
+		{"server error", http.StatusInternalServerError},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != "/rest/stream" {
+					return
+				}
+				w.Header().Set("Location", "/elsewhere")
+				w.WriteHeader(tt.status)
+			}))
+			defer srv.Close()
+			c := newTestSubsonicClient(t, srv.URL)
+
+			// Act
+			resp, err := c.stream(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "tr-7", "")
+
+			// Assert
+			if err == nil {
+				resp.Body.Close()
+				t.Fatalf("status %d and no error, want an error", resp.StatusCode)
+			}
+		})
+	}
+}
+
+func TestStreamErrorOmitsCredentials(t *testing.T) {
+	// Arrange: a server that refuses the connection
+	srv := httptest.NewServer(nil)
+	srv.Close()
+	c := newTestSubsonicClient(t, srv.URL)
+	creds := credentials{user: "bob", hash: "secret-hash", salt: "secret-salt"}
+
+	// Act
+	resp, err := c.stream(t.Context(), creds, "tr-7", "")
+
+	// Assert
+	if err == nil {
+		resp.Body.Close()
+		t.Fatal("no error, want one")
+	}
+	for _, secret := range []string{creds.hash, creds.salt} {
+		if strings.Contains(err.Error(), secret) {
+			t.Errorf("error %q contains %q", err, secret)
+		}
+	}
+}
+
 func TestGetKeepsLogin(t *testing.T) {
 	// Arrange
 	var got url.Values

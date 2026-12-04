@@ -12,6 +12,7 @@ import (
 	"maps"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"time"
 )
@@ -302,6 +303,42 @@ func (c *subsonicClient) genres(ctx context.Context, creds credentials) ([]genre
 	return resp.Genres.Genre, nil
 }
 
+// streamStatuses are the HTTP statuses of a stream that a player can use.
+var streamStatuses = []int{
+	http.StatusOK,                           // The whole song
+	http.StatusPartialContent,               // A part of the song
+	http.StatusRequestedRangeNotSatisfiable, // A range that the song does not have
+}
+
+// stream opens the audio stream of the song with the given ID.
+// byteRange is the value of a Range header, or empty for the whole song.
+// The caller must close the body of the response.
+// The call has no time limit, because a song plays longer than subsonicTimeout.
+//
+// See: https://opensubsonic.github.io/docs/endpoints/stream/
+func (c *subsonicClient) stream(ctx context.Context, creds credentials, songID, byteRange string) (*http.Response, error) {
+	req, err := c.newRequest(ctx, creds, "stream", url.Values{"id": {songID}})
+	if err != nil {
+		return nil, fmt.Errorf("subsonic stream: %w", err)
+	}
+
+	// Ask the server to send the audio as-is, without any content encoding/compression.
+	req.Header.Set("Accept-Encoding", "identity")
+	if byteRange != "" {
+		req.Header.Set("Range", byteRange)
+	}
+
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("subsonic stream: %w", withoutURL(err))
+	}
+	if !slices.Contains(streamStatuses, resp.StatusCode) {
+		resp.Body.Close()
+		return nil, fmt.Errorf("subsonic stream: HTTP status %s", resp.Status)
+	}
+	return resp, nil
+}
+
 // get calls an API endpoint as the user in creds.
 func (c *subsonicClient) get(ctx context.Context, creds credentials, endpoint string, params url.Values) (*subsonicResponse, error) {
 	resp, err := c.do(ctx, creds, endpoint, params)
@@ -315,17 +352,9 @@ func (c *subsonicClient) do(ctx context.Context, creds credentials, endpoint str
 	ctx, cancel := context.WithTimeout(ctx, subsonicTimeout)
 	defer cancel()
 
-	// The login is copied last, so that params cannot replace it.
-	query := url.Values{}
-	maps.Copy(query, params)
-	maps.Copy(query, creds.query())
-
-	// JoinPath returns a copy: the base URL is shared by all requests.
-	u := c.base.JoinPath("rest", endpoint)
-	u.RawQuery = query.Encode()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+	req, err := c.newRequest(ctx, creds, endpoint, params)
 	if err != nil {
-		return nil, withoutURL(err)
+		return nil, err
 	}
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
@@ -357,6 +386,23 @@ func (c *subsonicClient) do(ctx context.Context, creds credentials, endpoint str
 		return nil, fmt.Errorf("status %q, want \"ok\"", s)
 	}
 	return &body.Response, nil
+}
+
+// newRequest returns a GET request for an API endpoint, as the user in creds.
+func (c *subsonicClient) newRequest(ctx context.Context, creds credentials, endpoint string, params url.Values) (*http.Request, error) {
+	// The login is copied last, so that params cannot replace it.
+	query := url.Values{}
+	maps.Copy(query, params)
+	maps.Copy(query, creds.query())
+
+	// JoinPath returns a copy: the base URL is shared by all requests.
+	u := c.base.JoinPath("rest", endpoint)
+	u.RawQuery = query.Encode()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+	if err != nil {
+		return nil, withoutURL(err)
+	}
+	return req, nil
 }
 
 // withoutURL removes the request URL from an error of net/http.
