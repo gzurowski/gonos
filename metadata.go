@@ -20,7 +20,7 @@ const maxPageSize = 100
 const maxAlbumListSize = 1_000_000
 
 // maxIDLength is the longest ID that a getMetadata request can hold, by the Sonos docs.
-// An item with a longer ID could not be opened, so genreList leaves it out.
+// An item with a longer ID could not be opened, so genreList and playlistList leave it out.
 // gonos counts bytes, which is the strict reading of the limit.
 //
 // See: https://docs.sonos.com/docs/getmetadata
@@ -36,6 +36,7 @@ const (
 	itemAlbumList itemType = "albumList" // albums by different artists
 	itemArtist    itemType = "artist"    // an artist, which opens their albums
 	itemAlbum     itemType = "album"     // an album, which opens its tracks
+	itemPlaylist  itemType = "playlist"  // a playlist, which opens its tracks
 	itemTrack     itemType = "track"     // a track, which can be played
 )
 
@@ -179,6 +180,8 @@ func (s *server) list(ctx context.Context, creds credentials, id string) (mediaL
 		return s.artistList(ctx, creds)
 	case "albums:random":
 		return s.randomAlbumList(ctx, creds)
+	case "playlists":
+		return s.playlistList(ctx, creds)
 	case "genres":
 		return s.genreList(ctx, creds)
 	}
@@ -187,6 +190,9 @@ func (s *server) list(ctx context.Context, creds credentials, id string) (mediaL
 	}
 	if albumID, ok := strings.CutPrefix(id, "album:"); ok && albumID != "" {
 		return s.albumTrackList(ctx, creds, albumID)
+	}
+	if playlistID, ok := strings.CutPrefix(id, "playlist:"); ok && playlistID != "" {
+		return s.playlistTrackList(ctx, creds, playlistID)
 	}
 	return mediaList{}, smapi.ErrItemNotFound
 }
@@ -292,11 +298,45 @@ func (s *server) albumTrackList(ctx context.Context, creds credentials, albumID 
 	if err != nil {
 		return mediaList{}, err
 	}
+	return mediaList{Metadata: trackItems(songs)}, nil
+}
+
+// playlistList returns the playlists that the user can play, in the order of the server.
+// Each one opens with the ID "playlist:" + its Subsonic ID.
+func (s *server) playlistList(ctx context.Context, creds credentials) (mediaList, error) {
+	playlists, err := s.subsonic.playlists(ctx, creds)
+	if err != nil {
+		return mediaList{}, err
+	}
+	var items []mediaCollection
+	for _, p := range playlists {
+		id := "playlist:" + p.ID
+		// Gonic builds the ID from the file name of the playlist, so it can have any length.
+		if len(id) > maxIDLength {
+			continue
+		}
+		items = append(items, mediaCollection{ID: id, ItemType: itemPlaylist, Title: p.Name})
+	}
+	return mediaList{Collections: items}, nil
+}
+
+// playlistTrackList returns the tracks of the playlist with the given Subsonic ID.
+// Subsonic has no pages for a playlist, so every page reads the whole playlist.
+func (s *server) playlistTrackList(ctx context.Context, creds credentials, playlistID string) (mediaList, error) {
+	songs, err := s.subsonic.playlistSongs(ctx, creds, playlistID)
+	if err != nil {
+		return mediaList{}, err
+	}
+	return mediaList{Metadata: trackItems(songs)}, nil
+}
+
+// trackItems returns one item for each song.
+func trackItems(songs []song) []mediaMetadata {
 	items := make([]mediaMetadata, len(songs))
 	for i, sg := range songs {
 		items[i] = trackItem(sg)
 	}
-	return mediaList{Metadata: items}, nil
+	return items
 }
 
 // trackItem returns the item for a song.
