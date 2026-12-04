@@ -67,6 +67,8 @@ func (s *server) dispatch(ctx context.Context, req smapi.Request, token string) 
 		return nil, err
 	}
 	switch req.XMLName.Local {
+	case "getExtendedMetadata":
+		return s.getExtendedMetadata(ctx, creds, req.ID)
 	case "getMediaMetadata":
 		return s.getMediaMetadata(ctx, creds, req.ID)
 	case "getMediaURI":
