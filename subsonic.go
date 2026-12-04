@@ -137,6 +137,9 @@ type subsonicResponse struct {
 	Playlist struct {
 		Entry []song `json:"entry"`
 	} `json:"playlist"`
+
+	// SearchResult3 is the result of search3.
+	SearchResult3 searchResult3 `json:"searchResult3"`
 }
 
 // artist is an artist in the music library.
@@ -192,6 +195,15 @@ type genre struct {
 type playlist struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
+}
+
+// searchResult3 holds the artists, albums and songs that match a query.
+//
+// See: https://opensubsonic.github.io/docs/responses/searchresult3/
+type searchResult3 struct {
+	Artist []artist `json:"artist"`
+	Album  []album  `json:"album"`
+	Song   []song   `json:"song"`
 }
 
 // subsonicError is an error reported by the Subsonic server.
@@ -407,6 +419,57 @@ func (c *subsonicClient) playlistSongs(ctx context.Context, creds credentials, p
 		return nil, err
 	}
 	return resp.Playlist.Entry, nil
+}
+
+// searchArtists returns one page of the artists that match the query:
+// at most count artists, from offset on.
+func (c *subsonicClient) searchArtists(ctx context.Context, creds credentials, query string, offset, count int) ([]artist, error) {
+	result, err := c.search(ctx, creds, query, "artist", offset, count)
+	return result.Artist, err
+}
+
+// searchAlbums returns one page of the albums that match the query:
+// at most count albums, from offset on.
+func (c *subsonicClient) searchAlbums(ctx context.Context, creds credentials, query string, offset, count int) ([]album, error) {
+	result, err := c.search(ctx, creds, query, "album", offset, count)
+	return result.Album, err
+}
+
+// searchSongs returns one page of the songs that match the query:
+// at most count songs, from offset on.
+func (c *subsonicClient) searchSongs(ctx context.Context, creds credentials, query string, offset, count int) ([]song, error) {
+	result, err := c.search(ctx, creds, query, "song", offset, count)
+	return result.Song, err
+}
+
+// search returns one page of the items of one kind that match the query.
+// kind is "artist", "album" or "song".
+// The counts of the other two kinds are 0, so the server sends one kind only.
+//
+// See: https://opensubsonic.github.io/docs/endpoints/search3/
+func (c *subsonicClient) search(ctx context.Context, creds credentials, query, kind string, offset, count int) (searchResult3, error) {
+	if count <= 0 {
+		return searchResult3{}, nil
+	}
+	params := url.Values{
+		"query":       {query},
+		"artistCount": {"0"},
+		"albumCount":  {"0"},
+		"songCount":   {"0"},
+	}
+	params.Set(kind+"Count", strconv.Itoa(count))
+	params.Set(kind+"Offset", strconv.Itoa(offset))
+	resp, err := c.get(ctx, creds, "search3", params)
+	if err != nil {
+		return searchResult3{}, err
+	}
+
+	// No list has more items than count, also when the server sends more.
+	result := resp.SearchResult3
+	result.Artist = result.Artist[:min(len(result.Artist), count)]
+	result.Album = result.Album[:min(len(result.Album), count)]
+	result.Song = result.Song[:min(len(result.Song), count)]
+	return result, nil
 }
 
 // streamStatuses are the HTTP statuses of a stream that a player can use.
