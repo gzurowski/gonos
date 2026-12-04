@@ -93,6 +93,7 @@ type subsonicResponse struct {
 	//
 	// See: https://opensubsonic.github.io/docs/responses/artistwithalbumsid3/
 	Artist struct {
+		artist
 		Album []album `json:"album"`
 	} `json:"artist"`
 
@@ -100,6 +101,7 @@ type subsonicResponse struct {
 	//
 	// See: https://opensubsonic.github.io/docs/responses/albumid3withsongs/
 	Album struct {
+		album
 		Song []song `json:"song"`
 	} `json:"album"`
 
@@ -249,6 +251,21 @@ func (c *subsonicClient) artists(ctx context.Context, creds credentials) ([]arti
 	return all, nil
 }
 
+// artist returns the artist with the given ID.
+//
+// See: https://opensubsonic.github.io/docs/endpoints/getartist/
+func (c *subsonicClient) artist(ctx context.Context, creds credentials, artistID string) (artist, error) {
+	resp, err := c.get(ctx, creds, "getArtist", url.Values{"id": {artistID}})
+	if err != nil {
+		return artist{}, err
+	}
+
+	if resp.Artist.ID == "" {
+		return artist{}, errors.New("subsonic getArtist: no artist in the response")
+	}
+	return resp.Artist.artist, nil
+}
+
 // artistAlbums returns the albums of the artist with the given ID, in the order of the server.
 //
 // See: https://opensubsonic.github.io/docs/endpoints/getartist/
@@ -258,6 +275,21 @@ func (c *subsonicClient) artistAlbums(ctx context.Context, creds credentials, ar
 		return nil, err
 	}
 	return resp.Artist.Album, nil
+}
+
+// album returns the album with the given ID.
+//
+// See: https://opensubsonic.github.io/docs/endpoints/getalbum/
+func (c *subsonicClient) album(ctx context.Context, creds credentials, albumID string) (album, error) {
+	resp, err := c.get(ctx, creds, "getAlbum", url.Values{"id": {albumID}})
+	if err != nil {
+		return album{}, err
+	}
+
+	if resp.Album.ID == "" {
+		return album{}, errors.New("subsonic getAlbum: no album in the response")
+	}
+	return resp.Album.album, nil
 }
 
 // albumSongs returns the songs of the album with the given ID, in the order of the server.
