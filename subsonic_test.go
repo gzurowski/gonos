@@ -665,6 +665,31 @@ func TestStreamErrorOmitsCredentials(t *testing.T) {
 	}
 }
 
+func TestNowPlaying(t *testing.T) {
+	// Arrange
+	var got *url.URL
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = r.URL
+		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1"}}`)
+	}))
+	defer srv.Close()
+	c := newTestSubsonicClient(t, srv.URL)
+
+	// Act
+	err := c.nowPlaying(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "tr-7")
+
+	// Assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "/rest/scrobble"; got.Path != want {
+		t.Errorf("path = %q, want %q", got.Path, want)
+	}
+	if want := "c=gonos&f=json&id=tr-7&s=def&submission=false&t=abc&u=bob&v=1.16.1"; got.RawQuery != want {
+		t.Errorf("query = %q, want %q", got.RawQuery, want)
+	}
+}
+
 func TestGetKeepsLogin(t *testing.T) {
 	// Arrange
 	var got url.Values
