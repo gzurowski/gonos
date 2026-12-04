@@ -354,6 +354,16 @@ func isJSON(h http.Header) bool {
 	return mediaType == "application/json"
 }
 
+// nowPlaying tells the server that the user plays the song with the given ID.
+// submission=false makes it a "now playing" notification, not a finished play.
+//
+// See: https://opensubsonic.github.io/docs/endpoints/scrobble/
+func (c *subsonicClient) nowPlaying(ctx context.Context, creds credentials, songID string) error {
+	urlValues := url.Values{"id": {songID}, "submission": {"false"}}
+	_, err := c.get(ctx, creds, "scrobble", urlValues)
+	return err
+}
+
 // get calls an API endpoint as the user in creds.
 func (c *subsonicClient) get(ctx context.Context, creds credentials, endpoint string, params url.Values) (*subsonicResponse, error) {
 	resp, err := c.do(ctx, creds, endpoint, params)

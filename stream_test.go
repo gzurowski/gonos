@@ -8,31 +8,39 @@ import (
 	"net/url"
 	"reflect"
 	"testing"
+	"time"
 )
 
 func TestHandleStream(t *testing.T) {
 	tests := []struct {
-		name      string
-		method    string
-		target    string
-		byteRange string // the Range header of the player
-		status    int    // of the Subsonic answer
-		wantID    string // the song that Subsonic is asked for
-		wantBody  string
+		name       string
+		method     string
+		target     string
+		byteRange  string // the Range header of the player
+		status     int    // of the Subsonic answer
+		wantID     string // the song that Subsonic is asked for
+		wantBody   string
+		wantReport bool // whether gonos reports the song as "now playing"
 	}{
-		{"whole song", http.MethodGet, "/stream/42", "", http.StatusOK, "42", "audio"},
-		{"part of the song", http.MethodGet, "/stream/42", "bytes=0-", http.StatusPartialContent, "42", "audio"},
-		{"range that the song does not have", http.MethodGet, "/stream/42", "bytes=9-", http.StatusRequestedRangeNotSatisfiable, "42", "audio"},
-		{"ID that the URL escapes", http.MethodGet, "/stream/a%2Fb", "", http.StatusOK, "a/b", "audio"},
+		{"whole song", http.MethodGet, "/stream/42", "", http.StatusOK, "42", "audio", true},
+		{"part of the song", http.MethodGet, "/stream/42", "bytes=0-", http.StatusPartialContent, "42", "audio", true},
+		{"range that the song does not have", http.MethodGet, "/stream/42", "bytes=9-", http.StatusRequestedRangeNotSatisfiable, "42", "audio", false},
+		{"ID that the URL escapes", http.MethodGet, "/stream/a%2Fb", "", http.StatusOK, "a/b", "audio", true},
 		// A HEAD request gets the headers of the song, but not the song.
-		{"HEAD", http.MethodHead, "/stream/42", "", http.StatusOK, "42", ""},
+		{"HEAD", http.MethodHead, "/stream/42", "", http.StatusOK, "42", "", false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange: a Subsonic server that also sends a header that is not for the player
 			var gotQuery url.Values
 			var gotRange string
+			reports := make(chan url.Values, 1)
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/rest/scrobble" {
+					reports <- r.URL.Query()
+					io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1"}}`)
+					return
+				}
 				gotQuery, gotRange = r.URL.Query(), r.Header.Get("Range")
 				h := w.Header()
 				h.Set("Content-Type", "audio/flac")
@@ -80,6 +88,23 @@ func TestHandleStream(t *testing.T) {
 			}
 			if got := rec.Body.String(); got != tt.wantBody {
 				t.Errorf("body = %q, want %q", got, tt.wantBody)
+			}
+			// Assert: gonos reports the song in the background, only when the player gets audio
+			if !tt.wantReport {
+				select {
+				case <-reports:
+					t.Error("gonos reported the song as now playing, want no report")
+				case <-time.After(100 * time.Millisecond):
+				}
+				return
+			}
+			select {
+			case got := <-reports:
+				if got.Get("id") != tt.wantID || got.Get("submission") != "false" || got.Get("u") != "bob" {
+					t.Errorf("report = %v, want the song %q with submission=false, as bob", got, tt.wantID)
+				}
+			case <-time.After(5 * time.Second):
+				t.Error("gonos did not report the song as now playing")
 			}
 		})
 	}

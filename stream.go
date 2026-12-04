@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"io"
 	"log/slog"
@@ -20,8 +21,9 @@ func (s *server) handleStream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	id := r.PathValue("id")
 	// The context of the request stops the call to Subsonic when the player goes away.
-	resp, err := s.subsonic.stream(r.Context(), creds, r.PathValue("id"), r.Header.Get("Range"))
+	resp, err := s.subsonic.stream(r.Context(), creds, id, r.Header.Get("Range"))
 	if err != nil {
 		slog.Warn("stream failed", "err", err)
 		status := streamErrorStatus(err)
@@ -42,10 +44,23 @@ func (s *server) handleStream(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodHead {
 		return
 	}
+	// A 416 answer has no audio.
+	if resp.StatusCode != http.StatusRequestedRangeNotSatisfiable {
+		// In the background, so that the song does not wait for the call.
+		// WithoutCancel: a short answer ends the request before the call is done.
+		go s.reportNowPlaying(context.WithoutCancel(r.Context()), creds, id)
+	}
 	// io.Copy moves the song in small pieces, so it is never in memory as a whole.
 	if _, err := io.Copy(w, resp.Body); err != nil {
 		// Not a warning: a player that skips a song closes the connection.
 		slog.Debug("stream stopped", "err", err)
+	}
+}
+
+// reportNowPlaying tells Subsonic that the user plays the song.
+func (s *server) reportNowPlaying(ctx context.Context, creds credentials, songID string) {
+	if err := s.subsonic.nowPlaying(ctx, creds, songID); err != nil {
+		slog.Warn("now playing failed", "err", err)
 	}
 }
 
