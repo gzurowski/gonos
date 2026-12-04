@@ -602,6 +602,47 @@ func TestStreamRejectsStatus(t *testing.T) {
 	}
 }
 
+func TestStreamRejectsDocument(t *testing.T) {
+	const notFound = `{"subsonic-response":{"status":"failed","version":"1.16.1","error":{"code":70,"message":"Song not found"}}}`
+	tests := []struct {
+		name        string
+		contentType string
+		body        string
+		wantCode    int // of a subsonicError; 0 for any other error
+	}{
+		{"error", "application/json", notFound, 70},
+		{"content type with a parameter", "application/json; charset=utf-8", notFound, 70},
+		{"no error", "application/json", `{"subsonic-response":{"status":"ok","version":"1.16.1"}}`, 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: a server that sends a document with status 200, as Gonic and Navidrome do
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", tt.contentType)
+				io.WriteString(w, tt.body)
+			}))
+			defer srv.Close()
+			c := newTestSubsonicClient(t, srv.URL)
+
+			// Act
+			resp, err := c.stream(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "tr-7", "")
+
+			// Assert
+			if err == nil {
+				resp.Body.Close()
+				t.Fatal("no error, want one")
+			}
+			var code int
+			if e, ok := errors.AsType[*subsonicError](err); ok {
+				code = e.Code
+			}
+			if code != tt.wantCode {
+				t.Errorf("error = %v, want Subsonic error code %d", err, tt.wantCode)
+			}
+		})
+	}
+}
+
 func TestStreamErrorOmitsCredentials(t *testing.T) {
 	// Arrange: a server that refuses the connection
 	srv := httptest.NewServer(nil)

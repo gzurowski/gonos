@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"mime"
 	"net/http"
 	"net/url"
 	"slices"
@@ -336,7 +337,21 @@ func (c *subsonicClient) stream(ctx context.Context, creds credentials, songID, 
 		resp.Body.Close()
 		return nil, fmt.Errorf("subsonic stream: HTTP status %s", resp.Status)
 	}
+	// Servers report an error with status 200 and a JSON document in place of the audio.
+	if isJSON(resp.Header) {
+		defer resp.Body.Close()
+		if _, err := decodeResponse(resp.Body); err != nil {
+			return nil, fmt.Errorf("subsonic stream: %w", err)
+		}
+		return nil, errors.New("subsonic stream: JSON document in place of audio")
+	}
 	return resp, nil
+}
+
+// isJSON reports whether a response with the header h holds a JSON document.
+func isJSON(h http.Header) bool {
+	mediaType, _, _ := mime.ParseMediaType(h.Get("Content-Type"))
+	return mediaType == "application/json"
 }
 
 // get calls an API endpoint as the user in creds.
@@ -365,8 +380,14 @@ func (c *subsonicClient) do(ctx context.Context, creds credentials, endpoint str
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("HTTP status %s", resp.Status)
 	}
+	return decodeResponse(resp.Body)
+}
+
+// decodeResponse reads the JSON document of an API response from r.
+// If the document reports an error, decodeResponse returns it as a *subsonicError.
+func decodeResponse(r io.Reader) (*subsonicResponse, error) {
 	// Reading up to the end lets the connection be reused.
-	data, err := io.ReadAll(io.LimitReader(resp.Body, subsonicMaxResponseSize+1))
+	data, err := io.ReadAll(io.LimitReader(r, subsonicMaxResponseSize+1))
 	if err != nil {
 		return nil, err
 	}

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -23,7 +24,11 @@ func (s *server) handleStream(w http.ResponseWriter, r *http.Request) {
 	resp, err := s.subsonic.stream(r.Context(), creds, r.PathValue("id"), r.Header.Get("Range"))
 	if err != nil {
 		slog.Warn("stream failed", "err", err)
-		http.Error(w, http.StatusText(http.StatusBadGateway), http.StatusBadGateway)
+		status := streamErrorStatus(err)
+		if status == http.StatusUnauthorized {
+			w.Header().Set("WWW-Authenticate", "Bearer")
+		}
+		http.Error(w, http.StatusText(status), status)
 		return
 	}
 	defer resp.Body.Close()
@@ -42,4 +47,21 @@ func (s *server) handleStream(w http.ResponseWriter, r *http.Request) {
 		// Not a warning: a player that skips a song closes the connection.
 		slog.Debug("stream stopped", "err", err)
 	}
+}
+
+// streamErrorStatus returns the HTTP status that the player gets for an error of stream.
+//
+// See: https://opensubsonic.github.io/docs/responses/error/
+func streamErrorStatus(err error) int {
+	e, ok := errors.AsType[*subsonicError](err)
+	if !ok {
+		return http.StatusBadGateway
+	}
+	switch e.Code {
+	case codeWrongCredentials:
+		return http.StatusUnauthorized
+	case codeNotFound:
+		return http.StatusNotFound
+	}
+	return http.StatusBadGateway
 }
