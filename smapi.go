@@ -6,6 +6,7 @@ import (
 	"encoding/xml"
 	"fmt"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/gzurowski/gonos/internal/smapi"
@@ -114,4 +115,40 @@ func (s *server) getLastUpdate(now time.Time) getLastUpdateResponse {
 		PollInterval:       60,
 		AutoRefreshEnabled: true,
 	}
+}
+
+// getMediaURIResponse represents the response from the getMediaURI API.
+// It contains the URL of the audio stream and the headers that the player sends with each request.
+//
+// See: https://docs.sonos.com/docs/getmediauri
+type getMediaURIResponse struct {
+	XMLName     xml.Name     `xml:"http://www.sonos.com/Services/1.1 getMediaURIResponse"`
+	URI         string       `xml:"getMediaURIResult"`
+	HTTPHeaders []httpHeader `xml:"httpHeaders>httpHeader"`
+}
+
+// httpHeader is an HTTP header that the player sends with each request for the stream.
+type httpHeader struct {
+	Name  string `xml:"header"`
+	Value string `xml:"value"`
+}
+
+// getMediaURI returns the URL of the audio stream of the track with the given ID.
+// The URL holds no secret: the player gets the token of this request as a header
+// and sends it with each request for the stream.
+// The URL starts with the configured public URL, never with a value from the request.
+//
+// See: https://docs.sonos.com/docs/getmediauri
+func (s *server) getMediaURI(token, id string) (getMediaURIResponse, error) {
+	trackID, ok := strings.CutPrefix(id, "track:")
+	if !ok || trackID == "" || trackID == "." || trackID == ".." {
+		// Disallow relative paths like "." and ".."
+		return getMediaURIResponse{}, smapi.ErrItemNotFound
+	}
+	// The ID is escaped, so that it stays one element of the path.
+	streamURL := s.url.JoinPath("stream", url.PathEscape(trackID))
+	return getMediaURIResponse{
+		URI:         streamURL.String(),
+		HTTPHeaders: []httpHeader{{Name: "authorization", Value: token}},
+	}, nil
 }

@@ -171,6 +171,47 @@ func TestHandleSOAPGetMetadata(t *testing.T) {
 	}
 }
 
+func TestHandleSOAPGetMediaURI(t *testing.T) {
+	getTrack := `<getMediaURI xmlns="http://www.sonos.com/Services/1.1"><id>track:42</id></getMediaURI>`
+	tests := []struct {
+		name       string
+		token      string
+		wantStatus int
+		want       string
+	}{
+		{
+			"the player gets its token back", storedToken, http.StatusOK,
+			"<getMediaURIResult>https://gonos.example.com/stream/42</getMediaURIResult>" +
+				"<httpHeaders><httpHeader><header>authorization</header><value>" + storedToken + "</value></httpHeader></httpHeaders>",
+		},
+		{
+			"a token that gonos cannot open is not sent back", "not a token", http.StatusInternalServerError,
+			"<faultcode>Client.LoginUnauthorized</faultcode>",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			s := newTestServer(t, "https://gonos.example.com")
+			s.tokens = newTestTokenSealer(t, 1)
+			rec := httptest.NewRecorder()
+			body := soapEnvelopeWithToken(tt.token, getTrack)
+			req := httptest.NewRequest(http.MethodPost, "/ws/sonos", strings.NewReader(body))
+
+			// Act
+			s.routes().ServeHTTP(rec, req)
+
+			// Assert
+			if rec.Code != tt.wantStatus {
+				t.Errorf("status %d, want %d", rec.Code, tt.wantStatus)
+			}
+			if !strings.Contains(rec.Body.String(), tt.want) {
+				t.Errorf("body = %s, want it to contain %s", rec.Body, tt.want)
+			}
+		})
+	}
+}
+
 func TestHandleSOAPAddsToRequestLine(t *testing.T) {
 	getPage := getMetadataRequest("root", 0, 100)
 	tests := []struct {
