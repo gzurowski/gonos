@@ -190,6 +190,52 @@ func TestArtistsError(t *testing.T) {
 	}
 }
 
+func TestArtist(t *testing.T) {
+	// Arrange: an artist with an album, which has its own ID and name
+	var got *url.URL
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = r.URL
+		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","artist":{"id":"ar-1","name":"CARNÚN","albumCount":1,"album":[`+
+			`{"id":"al-1","name":"First Album"}]}}}`)
+	}))
+	defer srv.Close()
+	c := newTestSubsonicClient(t, srv.URL)
+
+	// Act
+	a, err := c.artist(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "ar-1")
+
+	// Assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "/rest/getArtist"; got.Path != want {
+		t.Errorf("path = %q, want %q", got.Path, want)
+	}
+	if id := got.Query().Get("id"); id != "ar-1" {
+		t.Errorf("id = %q, want %q", id, "ar-1")
+	}
+	if want := (artist{ID: "ar-1", Name: "CARNÚN"}); a != want {
+		t.Errorf("artist = %+v, want %+v", a, want)
+	}
+}
+
+func TestArtistRejectsEmptyResponse(t *testing.T) {
+	// Arrange: an answer that is not an error and has no artist
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1"}}`)
+	}))
+	defer srv.Close()
+	c := newTestSubsonicClient(t, srv.URL)
+
+	// Act
+	_, err := c.artist(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "ar-1")
+
+	// Assert
+	if err == nil {
+		t.Error("err = nil, want an error")
+	}
+}
+
 func TestArtistAlbums(t *testing.T) {
 	// Arrange: an ID that would add a parameter if it were sent unescaped
 	const artistID = "16&u=mallory"
@@ -222,6 +268,52 @@ func TestArtistAlbums(t *testing.T) {
 	want := []album{{ID: "al-2", Name: "Second Album"}, {ID: "al-1", Name: "First Album"}}
 	if !slices.Equal(albums, want) {
 		t.Errorf("albums = %v, want %v", albums, want)
+	}
+}
+
+func TestAlbum(t *testing.T) {
+	// Arrange: an album with a song, which has its own ID
+	var got *url.URL
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = r.URL
+		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","album":{"id":"al-1","name":"First Album","artist":"CARNÚN","songCount":1,"song":[`+
+			`{"id":"tr-1","title":"First Song"}]}}}`)
+	}))
+	defer srv.Close()
+	c := newTestSubsonicClient(t, srv.URL)
+
+	// Act
+	a, err := c.album(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "al-1")
+
+	// Assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "/rest/getAlbum"; got.Path != want {
+		t.Errorf("path = %q, want %q", got.Path, want)
+	}
+	if id := got.Query().Get("id"); id != "al-1" {
+		t.Errorf("id = %q, want %q", id, "al-1")
+	}
+	if want := (album{ID: "al-1", Name: "First Album"}); a != want {
+		t.Errorf("album = %+v, want %+v", a, want)
+	}
+}
+
+func TestAlbumRejectsEmptyResponse(t *testing.T) {
+	// Arrange: an answer that is not an error and has no album
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1"}}`)
+	}))
+	defer srv.Close()
+	c := newTestSubsonicClient(t, srv.URL)
+
+	// Act
+	_, err := c.album(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "al-1")
+
+	// Assert
+	if err == nil {
+		t.Error("err = nil, want an error")
 	}
 }
 
