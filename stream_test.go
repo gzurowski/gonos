@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -136,5 +137,46 @@ func TestHandleStreamSubsonicError(t *testing.T) {
 	}
 	if got, want := rec.Body.String(), "Bad Gateway\n"; got != want {
 		t.Errorf("body = %q, want %q", got, want)
+	}
+}
+
+func TestHandleStreamErrorDocument(t *testing.T) {
+	tests := []struct {
+		name          string
+		code          int    // of the Subsonic error
+		wantStatus    int    // that the player gets
+		wantChallenge string // the WWW-Authenticate header
+	}{
+		{"song not found", 70, http.StatusNotFound, ""},
+		{"wrong credentials", 40, http.StatusUnauthorized, "Bearer"},
+		{"generic error", 0, http.StatusBadGateway, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: a Subsonic server that reports an error with status 200
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				fmt.Fprintf(w, `{"subsonic-response":{"status":"failed","version":"1.16.1","error":{"code":%d,"message":"cause"}}}`, tt.code)
+			}))
+			defer srv.Close()
+			s := &server{subsonic: newTestSubsonicClient(t, srv.URL), tokens: newTestTokenSealer(t, 1)}
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodGet, "/stream/42", nil)
+			req.Header.Set("Authorization", storedToken)
+
+			// Act
+			s.routes().ServeHTTP(rec, req)
+
+			// Assert: the player gets the status, but not the document
+			if rec.Code != tt.wantStatus {
+				t.Errorf("status %d, want %d", rec.Code, tt.wantStatus)
+			}
+			if got := rec.Header().Get("WWW-Authenticate"); got != tt.wantChallenge {
+				t.Errorf("WWW-Authenticate = %q, want %q", got, tt.wantChallenge)
+			}
+			if got, want := rec.Body.String(), http.StatusText(tt.wantStatus)+"\n"; got != want {
+				t.Errorf("body = %q, want %q", got, want)
+			}
+		})
 	}
 }
