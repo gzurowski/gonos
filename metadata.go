@@ -65,6 +65,9 @@ type mediaCollection struct {
 	ID       string   `xml:"id"`
 	ItemType itemType `xml:"itemType"`
 	Title    string   `xml:"title"`
+	// Artist and ArtistID name the artist of an album (optional).
+	Artist   string `xml:"artist,omitempty"`
+	ArtistID string `xml:"artistId,omitempty"`
 	// CanPlay lets the user play the collection as a whole (optional).
 	// Sonos then asks for all tracks below the collection, so Gonos sets it only for a collection that opens tracks.
 	CanPlay bool `xml:"canPlay,omitempty"`
@@ -84,8 +87,13 @@ type mediaMetadata struct {
 // trackMetadata describes a track.
 // The Sonos schema leaves all elements optional.
 type trackMetadata struct {
-	Artist string `xml:"artist,omitempty"`
-	Album  string `xml:"album,omitempty"`
+	// ArtistID and AlbumID let the Sonos app offer the artist and the album of the track.
+	//
+	// See: https://docs.sonos.com/sonos-demo/docs/album-artist
+	ArtistID string `xml:"artistId,omitempty"`
+	Artist   string `xml:"artist,omitempty"`
+	AlbumID  string `xml:"albumId,omitempty"`
+	Album    string `xml:"album,omitempty"`
 	// Duration is the length of the track in seconds.
 	Duration    int `xml:"duration,omitempty"`
 	TrackNumber int `xml:"trackNumber,omitempty"`
@@ -352,7 +360,14 @@ func albumItems(albums []album) []mediaCollection {
 // albumItem returns the item for an album.
 // It opens with the ID "album:" + the Subsonic ID of the album.
 func albumItem(a album) mediaCollection {
-	return mediaCollection{ID: "album:" + a.ID, ItemType: itemAlbum, Title: a.Name, CanPlay: true}
+	return mediaCollection{
+		ID:       "album:" + a.ID,
+		ItemType: itemAlbum,
+		Title:    a.Name,
+		Artist:   a.Artist,
+		ArtistID: prefixedID("artist:", a.ArtistID),
+		CanPlay:  true,
+	}
 }
 
 // genreList returns the genres that have albums, sorted by name.
@@ -432,8 +447,24 @@ func trackItem(sg song) mediaMetadata {
 		ItemType: itemTrack,
 		Title:    sg.Title,
 		MimeType: mimeType(sg),
-		Track:    trackMetadata{Artist: sg.Artist, Album: sg.Album, Duration: sg.Duration, TrackNumber: sg.Track},
+		Track: trackMetadata{
+			ArtistID:    prefixedID("artist:", sg.ArtistID),
+			Artist:      sg.Artist,
+			AlbumID:     prefixedID("album:", sg.AlbumID),
+			Album:       sg.Album,
+			Duration:    sg.Duration,
+			TrackNumber: sg.Track,
+		},
 	}
+}
+
+// prefixedID returns the prefix + the Subsonic ID of an item.
+// Without a Subsonic ID it returns "", because the prefix alone is the ID of no item.
+func prefixedID(prefix, subsonicID string) string {
+	if subsonicID == "" {
+		return ""
+	}
+	return prefix + subsonicID
 }
 
 // sonosMimeTypes maps a type that a Subsonic server sends to the name
