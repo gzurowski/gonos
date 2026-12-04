@@ -60,11 +60,14 @@ type mediaList struct {
 }
 
 // mediaCollection is an item that the user can open, such as a menu entry.
-// The Sonos schema has more elements. These three are the required ones.
+// The Sonos schema has more elements. The first three are the required ones.
 type mediaCollection struct {
 	ID       string   `xml:"id"`
 	ItemType itemType `xml:"itemType"`
 	Title    string   `xml:"title"`
+	// CanPlay lets the user play the collection as a whole (optional).
+	// Sonos then asks for all tracks below the collection, so Gonos sets it only for a collection that opens tracks.
+	CanPlay bool `xml:"canPlay,omitempty"`
 }
 
 // mediaMetadata is an item that the user can play, such as a track.
@@ -265,7 +268,7 @@ func (s *server) albumListPage(ctx context.Context, creds credentials, list albu
 func albumItems(albums []album) []mediaCollection {
 	items := make([]mediaCollection, len(albums))
 	for i, a := range albums {
-		items[i] = mediaCollection{ID: "album:" + a.ID, ItemType: itemAlbum, Title: a.Name}
+		items[i] = mediaCollection{ID: "album:" + a.ID, ItemType: itemAlbum, Title: a.Name, CanPlay: true}
 	}
 	return items
 }
@@ -315,7 +318,7 @@ func (s *server) playlistList(ctx context.Context, creds credentials) (mediaList
 		if len(id) > maxIDLength {
 			continue
 		}
-		items = append(items, mediaCollection{ID: id, ItemType: itemPlaylist, Title: p.Name})
+		items = append(items, mediaCollection{ID: id, ItemType: itemPlaylist, Title: p.Name, CanPlay: true})
 	}
 	return mediaList{Collections: items}, nil
 }

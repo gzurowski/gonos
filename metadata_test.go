@@ -133,7 +133,7 @@ func TestGetMetadataArtistAlbums(t *testing.T) {
 	}
 	want := `<getMetadataResponse xmlns="http://www.sonos.com/Services/1.1"><getMetadataResult>` +
 		`<index>1</index><count>1</count><total>2</total>` +
-		`<mediaCollection><id>album:al-1</id><itemType>album</itemType><title>First Album</title></mediaCollection>` +
+		`<mediaCollection><id>album:al-1</id><itemType>album</itemType><title>First Album</title><canPlay>true</canPlay></mediaCollection>` +
 		`</getMetadataResult></getMetadataResponse>`
 	if string(got) != want {
 		t.Errorf("response = %s, want %s", got, want)
@@ -201,7 +201,7 @@ func TestGetMetadataAlbumList(t *testing.T) {
 	}
 	want := `<getMetadataResponse xmlns="http://www.sonos.com/Services/1.1"><getMetadataResult>` +
 		`<index>1</index><count>1</count><total>3</total>` +
-		`<mediaCollection><id>album:al-1</id><itemType>album</itemType><title>Album 1</title></mediaCollection>` +
+		`<mediaCollection><id>album:al-1</id><itemType>album</itemType><title>Album 1</title><canPlay>true</canPlay></mediaCollection>` +
 		`</getMetadataResult></getMetadataResponse>`
 	if string(got) != want {
 		t.Errorf("response = %s, want %s", got, want)
@@ -262,7 +262,7 @@ func TestGetMetadataAlbumListPages(t *testing.T) {
 			want := make([]mediaCollection, tt.wantCount)
 			for i := range want {
 				n := strconv.Itoa(tt.wantIndex + i)
-				want[i] = mediaCollection{ID: "album:al-" + n, ItemType: itemAlbum, Title: "Album " + n}
+				want[i] = mediaCollection{ID: "album:al-" + n, ItemType: itemAlbum, Title: "Album " + n, CanPlay: true}
 			}
 			if !slices.Equal(got.Collections, want) {
 				t.Errorf("got %d albums, want the %d from %d on in the order of the list", len(got.Collections), tt.wantCount, tt.wantIndex)
@@ -481,7 +481,7 @@ func TestGetMetadataGenreAlbums(t *testing.T) {
 	}
 	want := `<getMetadataResponse xmlns="http://www.sonos.com/Services/1.1"><getMetadataResult>` +
 		`<index>1</index><count>1</count><total>3</total>` +
-		`<mediaCollection><id>album:al-1</id><itemType>album</itemType><title>Album 1</title></mediaCollection>` +
+		`<mediaCollection><id>album:al-1</id><itemType>album</itemType><title>Album 1</title><canPlay>true</canPlay></mediaCollection>` +
 		`</getMetadataResult></getMetadataResponse>`
 	if string(got) != want {
 		t.Errorf("response = %s, want %s", got, want)
@@ -511,7 +511,7 @@ func TestGetMetadataPlaylists(t *testing.T) {
 	}
 	want := `<getMetadataResponse xmlns="http://www.sonos.com/Services/1.1"><getMetadataResult>` +
 		`<index>1</index><count>1</count><total>2</total>` +
-		`<mediaCollection><id>playlist:pl-2</id><itemType>playlist</itemType><title>Late Night</title></mediaCollection>` +
+		`<mediaCollection><id>playlist:pl-2</id><itemType>playlist</itemType><title>Late Night</title><canPlay>true</canPlay></mediaCollection>` +
 		`</getMetadataResult></getMetadataResponse>`
 	if string(got) != want {
 		t.Errorf("response = %s, want %s", got, want)
