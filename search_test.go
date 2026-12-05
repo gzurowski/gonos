@@ -16,42 +16,74 @@ import (
 )
 
 func TestSearch(t *testing.T) {
-	// Arrange
-	var call url.Values
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		call = r.URL.Query()
-		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","searchResult3":{"artist":[`+
-			`{"id":"ar-1","name":"CARNÚN"},{"id":"ar-2","name":"Carousel"},{"id":"ar-3","name":"Oscar"}]}}}`)
-	}))
-	defer srv.Close()
-	s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
+	tests := []struct {
+		id         string
+		matches    string // the searchResult3 of Subsonic, with three matches
+		countParam string // the parameter with the number of matches that gonos asks for
+		want       string // the item of the last match
+	}{
+		{
+			id:         "artists",
+			matches:    `{"artist":[{"id":"ar-1","name":"CARNÚN"},{"id":"ar-2","name":"Carousel"},{"id":"ar-3","name":"Oscar"}]}`,
+			countParam: "artistCount",
+			want:       `<mediaCollection><id>artist:ar-3</id><itemType>artist</itemType><title>Oscar</title></mediaCollection>`,
+		},
+		{
+			id: "albums",
+			matches: `{"album":[{"id":"al-1","name":"Carnival"},{"id":"al-2","name":"Car Songs"},` +
+				`{"id":"al-3","name":"Cargo","artist":"CARNÚN","artistId":"ar-1"}]}`,
+			countParam: "albumCount",
+			want: `<mediaCollection><id>album:al-3</id><itemType>album</itemType><title>Cargo</title>` +
+				`<artist>CARNÚN</artist><artistId>artist:ar-1</artistId><canPlay>true</canPlay></mediaCollection>`,
+		},
+		{
+			id: "tracks",
+			matches: `{"song":[{"id":"tr-1","title":"Car Wash"},{"id":"tr-2","title":"Scars"},` +
+				`{"id":"tr-3","title":"Cardinal","album":"Cargo","albumId":"al-3","artist":"CARNÚN","artistId":"ar-1",` +
+				`"track":2,"duration":215,"contentType":"audio/flac"}]}`,
+			countParam: "songCount",
+			want: `<mediaMetadata><id>track:tr-3</id><itemType>track</itemType><title>Cardinal</title><mimeType>audio/flac</mimeType>` +
+				`<trackMetadata><artistId>artist:ar-1</artistId><artist>CARNÚN</artist><albumId>album:al-3</albumId><album>Cargo</album>` +
+				`<duration>215</duration><trackNumber>2</trackNumber></trackMetadata></mediaMetadata>`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.id, func(t *testing.T) {
+			// Arrange
+			var call url.Values
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				call = r.URL.Query()
+				io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","searchResult3":`+tt.matches+`}}`)
+			}))
+			defer srv.Close()
+			s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
 
-	// Act: the second match only
-	resp, err := s.search(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "artists", "car", 1, 1)
-	if err != nil {
-		t.Fatal(err)
-	}
-	got, err := xml.Marshal(resp)
+			// Act: the last match only
+			resp, err := s.search(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, tt.id, "car", 2, 1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := xml.Marshal(resp)
 
-	// Assert: Subsonic is asked for the first matches, as the user in the token
-	if err != nil {
-		t.Fatal(err)
-	}
-	if query := call.Get("query"); query != "car" {
-		t.Errorf("query = %q, want %q", query, "car")
-	}
-	if count, want := call.Get("artistCount"), strconv.Itoa(maxSearchResults); count != want {
-		t.Errorf("artistCount = %q, want %q", count, want)
-	}
-	if user := call.Get("u"); user != "bob" {
-		t.Errorf("user = %q, want %q", user, "bob")
-	}
-	want := `<searchResponse xmlns="http://www.sonos.com/Services/1.1"><searchResult>` +
-		`<index>1</index><count>1</count><total>3</total>` +
-		`<mediaCollection><id>artist:ar-2</id><itemType>artist</itemType><title>Carousel</title></mediaCollection>` +
-		`</searchResult></searchResponse>`
-	if string(got) != want {
-		t.Errorf("response = %s, want %s", got, want)
+			// Assert: Subsonic is asked for the first matches of one kind, as the user in the token
+			if err != nil {
+				t.Fatal(err)
+			}
+			if query := call.Get("query"); query != "car" {
+				t.Errorf("query = %q, want %q", query, "car")
+			}
+			if count, want := call.Get(tt.countParam), strconv.Itoa(maxSearchResults); count != want {
+				t.Errorf("%s = %q, want %q", tt.countParam, count, want)
+			}
+			if user := call.Get("u"); user != "bob" {
+				t.Errorf("user = %q, want %q", user, "bob")
+			}
+			want := `<searchResponse xmlns="http://www.sonos.com/Services/1.1"><searchResult>` +
+				`<index>2</index><count>1</count><total>3</total>` + tt.want + `</searchResult></searchResponse>`
+			if string(got) != want {
+				t.Errorf("response = %s, want %s", got, want)
+			}
+		})
 	}
 }
 
@@ -131,11 +163,15 @@ func TestSearchSubsonicError(t *testing.T) {
 	defer srv.Close()
 	s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
 
-	// Act
-	_, err := s.search(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "artists", "car", 0, 100)
+	for _, id := range []string{"artists", "albums", "tracks"} {
+		t.Run(id, func(t *testing.T) {
+			// Act
+			_, err := s.search(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, id, "car", 0, 100)
 
-	// Assert
-	if !errors.Is(err, smapi.ErrLoginUnauthorized) {
-		t.Errorf("err = %v, want %v", err, smapi.ErrLoginUnauthorized)
+			// Assert
+			if !errors.Is(err, smapi.ErrLoginUnauthorized) {
+				t.Errorf("err = %v, want %v", err, smapi.ErrLoginUnauthorized)
+			}
+		})
 	}
 }
