@@ -9,6 +9,34 @@ import (
 	"testing"
 )
 
+func TestArtURI(t *testing.T) {
+	tests := []struct {
+		name       string
+		url        string
+		coverArtID string
+		wantURL    string
+	}{
+		{"no base path", "https://gonos.example.com", "al-2", "https://gonos.example.com/art/al-2/size/180"},
+		{"base path", "https://gonos.example.com/music", "al-2", "https://gonos.example.com/music/art/al-2/size/180"},
+		{"ID that a URL must escape", "https://gonos.example.com", "a/b?c d", "https://gonos.example.com/art/a%2Fb%3Fc%20d/size/180"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			s := newTestServer(t, tt.url)
+
+			// Act
+			got := s.artURI(tt.coverArtID)
+
+			// Assert: the flag asks the app for the token, so the URL holds none
+			want := albumArtURI{URL: tt.wantURL, RequiresAuthentication: true}
+			if got == nil || *got != want {
+				t.Errorf("artURI(%q) = %+v, want %+v", tt.coverArtID, got, want)
+			}
+		})
+	}
+}
+
 func TestHandleArt(t *testing.T) {
 	tests := []struct {
 		name     string

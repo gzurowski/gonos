@@ -957,6 +957,26 @@ func TestGetExtendedMetadata(t *testing.T) {
 				`<trackMetadata><albumId>album:al-1</albumId><album>First Album</album><duration>90</duration><trackNumber>3</trackNumber></trackMetadata>` +
 				`<dynamic><property><name>rating</name><value>100</value></property></dynamic></mediaMetadata>`,
 		},
+		{
+			name:   "album with a cover",
+			id:     "album:al-3",
+			result: `"album":{"id":"al-3","name":"Third Album","coverArt":"cover-3","song":[{"id":"tr-5","title":"Fifth Song"}]}`,
+			wantID: "al-3",
+			want: `<mediaCollection><id>album:al-3</id><itemType>album</itemType><title>Third Album</title><canPlay>true</canPlay>` +
+				`<albumArtURI requiresAuthentication="true">https://gonos.example.com/art/cover-3/size/180</albumArtURI></mediaCollection>`,
+		},
+		{
+			name: "track with a cover",
+			id:   "track:tr-5",
+			result: `"song":{"id":"tr-5","title":"Fifth Song","album":"Third Album","albumId":"al-3","coverArt":"cover-5",` +
+				`"track":1,"duration":200,"contentType":"audio/mpeg"}`,
+			wantID: "tr-5",
+			want: `<mediaMetadata><id>track:tr-5</id><itemType>track</itemType><title>Fifth Song</title><mimeType>audio/mpeg</mimeType>` +
+				`<trackMetadata><albumId>album:al-3</albumId><album>Third Album</album><duration>200</duration>` +
+				`<albumArtURI requiresAuthentication="true">https://gonos.example.com/art/cover-5/size/180</albumArtURI>` +
+				`<trackNumber>1</trackNumber></trackMetadata>` +
+				`<dynamic><property><name>rating</name><value>100</value></property></dynamic></mediaMetadata>`,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -967,7 +987,8 @@ func TestGetExtendedMetadata(t *testing.T) {
 				io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1",`+tt.result+`}}`)
 			}))
 			defer srv.Close()
-			s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
+			s := newTestServer(t, "https://gonos.example.com")
+			s.subsonic = newTestSubsonicClient(t, srv.URL)
 
 			// Act
 			resp, err := s.getExtendedMetadata(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, tt.id)
@@ -1061,7 +1082,7 @@ func TestTrackItemMimeType(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
-			got := trackItem(tt.song).MimeType
+			got := new(server).trackItem(tt.song).MimeType
 
 			// Assert
 			if got != tt.want {

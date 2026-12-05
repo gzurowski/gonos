@@ -3,12 +3,29 @@ package main
 import (
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 )
 
 // maxArtSize is the largest size in the image replacement rule of the Sonos portal.
 const maxArtSize = 1500
+
+// defaultArtSize is the size in the URL that artURI returns.
+// The image replacement rule changes it to the size that a screen needs.
+const defaultArtSize = 180
+
+// artURI returns the albumArtURI for the cover image with the given ID, and nil without an ID.
+// The URL holds no credential: the flag makes the Sonos app send the token in a header.
+// The URL starts with the configured public URL, never with a value from a request.
+func (s *server) artURI(coverArtID string) *albumArtURI {
+	if coverArtID == "" {
+		return nil
+	}
+	// The ID is escaped, so that it stays one element of the path.
+	artURL := s.url.JoinPath("art", url.PathEscape(coverArtID), "size", strconv.Itoa(defaultArtSize))
+	return &albumArtURI{URL: artURL.String(), RequiresAuthentication: true}
+}
 
 // handleArt answers GET and HEAD /art/{id}/size/{size}, the URL in albumArtURI.
 // It sends the cover image from Subsonic to the Sonos app.
