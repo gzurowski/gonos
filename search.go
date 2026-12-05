@@ -37,18 +37,23 @@ func (s *server) search(ctx context.Context, creds credentials, id, term string,
 
 // searchList returns the first matches for the term, at most maxSearchResults.
 // Every page reads them again, so the total is the same for each page.
+// The category IDs are the mapped IDs that the service has in the Sonos developer portal.
 // A term that is empty or too long has no matches and makes no call:
 // a Subsonic server answers an empty query with its whole library.
 func (s *server) searchList(ctx context.Context, creds credentials, id, term string) (mediaList, error) {
 	if term == "" || len(term) > maxTermLength {
 		return mediaList{}, nil
 	}
-	if id != "artists" {
-		return mediaList{}, smapi.ErrItemNotFound
+	switch id {
+	case "artists":
+		artists, err := s.subsonic.searchArtists(ctx, creds, term, maxSearchResults)
+		return mediaList{Collections: artistItems(artists)}, err
+	case "albums":
+		albums, err := s.subsonic.searchAlbums(ctx, creds, term, maxSearchResults)
+		return mediaList{Collections: albumItems(albums)}, err
+	case "tracks":
+		songs, err := s.subsonic.searchSongs(ctx, creds, term, maxSearchResults)
+		return mediaList{Metadata: trackItems(songs)}, err
 	}
-	artists, err := s.subsonic.searchArtists(ctx, creds, term, maxSearchResults)
-	if err != nil {
-		return mediaList{}, err
-	}
-	return mediaList{Collections: artistItems(artists)}, nil
+	return mediaList{}, smapi.ErrItemNotFound
 }
