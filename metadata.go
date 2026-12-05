@@ -291,6 +291,9 @@ func (s *server) list(ctx context.Context, creds credentials, id string) (mediaL
 	if playlistID, ok := strings.CutPrefix(id, "playlist:"); ok && playlistID != "" {
 		return s.playlistTrackList(ctx, creds, playlistID)
 	}
+	if directoryID, ok := strings.CutPrefix(id, "directory:"); ok && directoryID != "" {
+		return s.directoryList(ctx, creds, directoryID)
+	}
 	return mediaList{}, smapi.ErrItemNotFound
 }
 
@@ -447,6 +450,31 @@ func (s *server) playlistTrackList(ctx context.Context, creds credentials, playl
 		return mediaList{}, err
 	}
 	return mediaList{Metadata: trackItems(songs)}, nil
+}
+
+// directoryList returns the directories and the tracks in the directory with the given Subsonic ID.
+// Subsonic has no pages for a directory, so every page reads the whole directory.
+func (s *server) directoryList(ctx context.Context, creds credentials, directoryID string) (mediaList, error) {
+	dirs, songs, err := s.subsonic.directoryContent(ctx, creds, directoryID)
+	if err != nil {
+		return mediaList{}, err
+	}
+	return mediaList{Collections: directoryItems(dirs), Metadata: trackItems(songs)}, nil
+}
+
+// directoryItems returns one item for each directory.
+func directoryItems(dirs []directory) []mediaCollection {
+	items := make([]mediaCollection, len(dirs))
+	for i, d := range dirs {
+		items[i] = directoryItem(d)
+	}
+	return items
+}
+
+// directoryItem returns the item for a directory.
+// It opens with the ID "directory:" + the Subsonic ID of the directory.
+func directoryItem(d directory) mediaCollection {
+	return mediaCollection{ID: "directory:" + d.ID, ItemType: itemContainer, Title: d.Name}
 }
 
 // trackItems returns one item for each song.
