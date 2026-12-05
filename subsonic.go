@@ -140,6 +140,23 @@ type subsonicResponse struct {
 
 	// SearchResult3 is the result of search3.
 	SearchResult3 searchResult3 `json:"searchResult3"`
+
+	// MusicFolders is the result of getMusicFolders.
+	//
+	// See: https://opensubsonic.github.io/docs/responses/musicfolders/
+	MusicFolders struct {
+		MusicFolder []musicFolder `json:"musicFolder"`
+	} `json:"musicFolders"`
+
+	// Indexes is the result of getIndexes. The server puts the directories in groups,
+	// as it does for Artists. The API gives a directory the name "artist" here.
+	//
+	// See: https://opensubsonic.github.io/docs/responses/indexes/
+	Indexes struct {
+		Index []struct {
+			Artist []directory `json:"artist"`
+		} `json:"index"`
+	} `json:"indexes"`
 }
 
 // artist is an artist in the music library.
@@ -207,6 +224,22 @@ type searchResult3 struct {
 	Artist []artist `json:"artist"`
 	Album  []album  `json:"album"`
 	Song   []song   `json:"song"`
+}
+
+// musicFolder is one of the folders that the server reads its music from.
+//
+// See: https://opensubsonic.github.io/docs/responses/musicfolder/
+type musicFolder struct {
+	ID   int    `json:"id"` // a number, where every other ID is a string
+	Name string `json:"name"`
+}
+
+// directory is a folder below a music folder.
+//
+// See: https://opensubsonic.github.io/docs/responses/artist/
+type directory struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }
 
 // subsonicError is an error reported by the Subsonic server.
@@ -469,6 +502,34 @@ func (c *subsonicClient) search(ctx context.Context, creds credentials, query, k
 	result.Album = result.Album[:min(len(result.Album), count)]
 	result.Song = result.Song[:min(len(result.Song), count)]
 	return result, nil
+}
+
+// musicFolders returns the music folders, in the order of the server.
+//
+// See: https://opensubsonic.github.io/docs/endpoints/getmusicfolders/
+func (c *subsonicClient) musicFolders(ctx context.Context, creds credentials) ([]musicFolder, error) {
+	resp, err := c.get(ctx, creds, "getMusicFolders", nil)
+	if err != nil {
+		return nil, err
+	}
+	return resp.MusicFolders.MusicFolder, nil
+}
+
+// musicFolderDirectories returns the directories at the top level of the music folder
+// with the given ID, as one list, in the order of the server.
+//
+// See: https://opensubsonic.github.io/docs/endpoints/getindexes/
+func (c *subsonicClient) musicFolderDirectories(ctx context.Context, creds credentials, musicFolderID int) ([]directory, error) {
+	params := url.Values{"musicFolderId": {strconv.Itoa(musicFolderID)}}
+	resp, err := c.get(ctx, creds, "getIndexes", params)
+	if err != nil {
+		return nil, err
+	}
+	var all []directory
+	for _, index := range resp.Indexes.Index {
+		all = append(all, index.Artist...)
+	}
+	return all, nil
 }
 
 // streamStatuses are the HTTP statuses of a stream that a player can use.
