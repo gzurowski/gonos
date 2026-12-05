@@ -1211,6 +1211,166 @@ func TestStreamErrorOmitsCredentials(t *testing.T) {
 	}
 }
 
+func TestCoverArt(t *testing.T) {
+	// Arrange
+	var gotURL *url.URL
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotURL = r.URL
+		w.Header().Set("Content-Type", "image/jpeg")
+		io.WriteString(w, "image")
+	}))
+	defer srv.Close()
+	c := newTestSubsonicClient(t, srv.URL)
+
+	// Act
+	got, err := c.coverArt(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "al-2", 180)
+
+	// Assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "/rest/getCoverArt"; gotURL.Path != want {
+		t.Errorf("path = %q, want %q", gotURL.Path, want)
+	}
+	if want := "c=gonos&f=json&id=al-2&s=def&size=180&t=abc&u=bob&v=1.16.1"; gotURL.RawQuery != want {
+		t.Errorf("query = %q, want %q", gotURL.RawQuery, want)
+	}
+	if want := "image/jpeg"; got.contentType != want {
+		t.Errorf("content type = %q, want %q", got.contentType, want)
+	}
+	if want := "image"; string(got.data) != want {
+		t.Errorf("data = %q, want %q", got.data, want)
+	}
+}
+
+func TestCoverArtRejectsStatus(t *testing.T) {
+	tests := []struct {
+		name   string
+		status int
+	}{
+		// The other path of the fake server answers with status 200, so a followed redirect shows.
+		{"redirect", http.StatusFound},
+		{"not found", http.StatusNotFound},
+		{"server error", http.StatusInternalServerError},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "image/jpeg")
+				if r.URL.Path != "/rest/getCoverArt" {
+					return
+				}
+				w.Header().Set("Location", "/elsewhere")
+				w.WriteHeader(tt.status)
+			}))
+			defer srv.Close()
+			c := newTestSubsonicClient(t, srv.URL)
+
+			// Act
+			_, err := c.coverArt(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "al-2", 180)
+
+			// Assert
+			if err == nil {
+				t.Fatal("no error, want one")
+			}
+		})
+	}
+}
+
+func TestCoverArtRejectsContent(t *testing.T) {
+	tests := []struct {
+		name        string
+		contentType string
+		body        string
+		wantCode    int // of a subsonicError; 0 for any other error
+	}{
+		{"error document", "application/json", `{"subsonic-response":{"status":"failed","version":"1.16.1","error":{"code":70,"message":"Cover not found"}}}`, 70},
+		{"document without an error", "application/json", `{"subsonic-response":{"status":"ok","version":"1.16.1"}}`, 0},
+		{"not an image", "text/html", "<html></html>", 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", tt.contentType)
+				io.WriteString(w, tt.body)
+			}))
+			defer srv.Close()
+			c := newTestSubsonicClient(t, srv.URL)
+
+			// Act
+			_, err := c.coverArt(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "al-2", 180)
+
+			// Assert
+			if err == nil {
+				t.Fatal("no error, want one")
+			}
+			var code int
+			if e, ok := errors.AsType[*subsonicError](err); ok {
+				code = e.Code
+			}
+			if code != tt.wantCode {
+				t.Errorf("error = %v, want Subsonic error code %d", err, tt.wantCode)
+			}
+		})
+	}
+}
+
+func TestCoverArtSizeLimit(t *testing.T) {
+	tests := []struct {
+		name    string
+		size    int
+		wantErr bool
+	}{
+		{"at the limit", subsonicMaxCoverArtSize, false},
+		{"over the limit", subsonicMaxCoverArtSize + 1, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "image/jpeg")
+				w.Write(make([]byte, tt.size))
+			}))
+			defer srv.Close()
+			c := newTestSubsonicClient(t, srv.URL)
+
+			// Act
+			got, err := c.coverArt(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "al-2", 180)
+
+			// Assert
+			if gotErr := err != nil; gotErr != tt.wantErr {
+				t.Fatalf("error = %v, want an error: %t", err, tt.wantErr)
+			}
+			if !tt.wantErr && len(got.data) != tt.size {
+				t.Errorf("%d bytes, want %d", len(got.data), tt.size)
+			}
+		})
+	}
+}
+
+func TestCoverArtErrorOmitsCredentials(t *testing.T) {
+	// Arrange: a server that refuses the connection
+	srv := httptest.NewServer(nil)
+	srv.Close()
+	c := newTestSubsonicClient(t, srv.URL)
+	creds := credentials{user: "bob", hash: "secret-hash", salt: "secret-salt"}
+
+	// Act
+	_, err := c.coverArt(t.Context(), creds, "al-2", 180)
+
+	// Assert
+	if err == nil {
+		t.Fatal("no error, want one")
+	}
+	for _, secret := range []string{creds.hash, creds.salt} {
+		if strings.Contains(err.Error(), secret) {
+			t.Errorf("error %q contains %q", err, secret)
+		}
+	}
+}
+
 func TestNowPlaying(t *testing.T) {
 	// Arrange
 	var got *url.URL
