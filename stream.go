@@ -26,7 +26,7 @@ func (s *server) handleStream(w http.ResponseWriter, r *http.Request) {
 	resp, err := s.subsonic.stream(r.Context(), creds, id, r.Header.Get("Range"))
 	if err != nil {
 		slog.Warn("stream failed", "err", err)
-		status := streamErrorStatus(err)
+		status := subsonicErrorStatus(err)
 		if status == http.StatusUnauthorized {
 			w.Header().Set("WWW-Authenticate", "Bearer")
 		}
@@ -64,10 +64,11 @@ func (s *server) reportNowPlaying(ctx context.Context, creds credentials, songID
 	}
 }
 
-// streamErrorStatus returns the HTTP status that the player gets for an error of stream.
+// subsonicErrorStatus returns the HTTP status that the caller of /stream or /art gets
+// for an error of the Subsonic client.
 //
 // See: https://opensubsonic.github.io/docs/responses/error/
-func streamErrorStatus(err error) int {
+func subsonicErrorStatus(err error) int {
 	e, ok := errors.AsType[*subsonicError](err)
 	if !ok {
 		return http.StatusBadGateway
