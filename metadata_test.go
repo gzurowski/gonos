@@ -173,6 +173,7 @@ func TestGetMetadataAlbumTracks(t *testing.T) {
 		`<mediaMetadata><id>track:tr-2</id><itemType>track</itemType><title>Second Song</title><mimeType>audio/flac</mimeType>` +
 		`<trackMetadata><artistId>artist:ar-1</artistId><artist>CARNÚN</artist><albumId>album:al-1</albumId><album>First Album</album>` +
 		`<duration>215</duration><trackNumber>2</trackNumber></trackMetadata>` +
+		`<dynamic><property><name>rating</name><value>100</value></property></dynamic>` +
 		`</mediaMetadata></getMetadataResult></getMetadataResponse>`
 	if string(got) != want {
 		t.Errorf("response = %s, want %s", got, want)
@@ -610,6 +611,7 @@ func TestGetMetadataPlaylistTracks(t *testing.T) {
 		`<index>1</index><count>1</count><total>2</total>` +
 		`<mediaMetadata><id>track:tr-2</id><itemType>track</itemType><title>Second Song</title><mimeType>audio/flac</mimeType>` +
 		`<trackMetadata><artist>CARNÚN</artist><album>First Album</album><duration>215</duration><trackNumber>2</trackNumber></trackMetadata>` +
+		`<dynamic><property><name>rating</name><value>100</value></property></dynamic>` +
 		`</mediaMetadata></getMetadataResult></getMetadataResponse>`
 	if string(got) != want {
 		t.Errorf("response = %s, want %s", got, want)
@@ -671,6 +673,7 @@ func TestGetMediaMetadata(t *testing.T) {
 		`<id>track:tr-2</id><itemType>track</itemType><title>Second Song</title><mimeType>audio/flac</mimeType>` +
 		`<trackMetadata><artistId>artist:ar-1</artistId><artist>CARNÚN</artist><albumId>album:al-1</albumId><album>First Album</album>` +
 		`<duration>215</duration><trackNumber>2</trackNumber></trackMetadata>` +
+		`<dynamic><property><name>rating</name><value>100</value></property></dynamic>` +
 		`</getMediaMetadataResult></getMediaMetadataResponse>`
 	if string(got) != want {
 		t.Errorf("response = %s, want %s", got, want)
@@ -750,14 +753,15 @@ func TestGetExtendedMetadata(t *testing.T) {
 			want:   `<mediaCollection><id>album:al-2</id><itemType>album</itemType><title>Second Album</title><canPlay>true</canPlay></mediaCollection>`,
 		},
 		{
-			name: "track",
+			name: "track with a star",
 			id:   "track:tr-2",
 			result: `"song":{"id":"tr-2","title":"Second Song","album":"First Album","albumId":"al-1","artist":"CARNÚN","artistId":"ar-1",` +
-				`"track":2,"duration":215,"contentType":"audio/flac"}`,
+				`"track":2,"duration":215,"contentType":"audio/flac","starred":"2026-11-30T19:05:11Z"}`,
 			wantID: "tr-2",
 			want: `<mediaMetadata><id>track:tr-2</id><itemType>track</itemType><title>Second Song</title><mimeType>audio/flac</mimeType>` +
 				`<trackMetadata><artistId>artist:ar-1</artistId><artist>CARNÚN</artist><albumId>album:al-1</albumId><album>First Album</album>` +
-				`<duration>215</duration><trackNumber>2</trackNumber></trackMetadata></mediaMetadata>`,
+				`<duration>215</duration><trackNumber>2</trackNumber></trackMetadata>` +
+				`<dynamic><property><name>rating</name><value>101</value></property></dynamic></mediaMetadata>`,
 		},
 		{
 			name:   "track without an artist",
@@ -765,7 +769,8 @@ func TestGetExtendedMetadata(t *testing.T) {
 			result: `"song":{"id":"tr-3","title":"Third Song","album":"First Album","albumId":"al-1","track":3,"duration":90,"contentType":"audio/mpeg"}`,
 			wantID: "tr-3",
 			want: `<mediaMetadata><id>track:tr-3</id><itemType>track</itemType><title>Third Song</title><mimeType>audio/mpeg</mimeType>` +
-				`<trackMetadata><albumId>album:al-1</albumId><album>First Album</album><duration>90</duration><trackNumber>3</trackNumber></trackMetadata></mediaMetadata>`,
+				`<trackMetadata><albumId>album:al-1</albumId><album>First Album</album><duration>90</duration><trackNumber>3</trackNumber></trackMetadata>` +
+				`<dynamic><property><name>rating</name><value>100</value></property></dynamic></mediaMetadata>`,
 		},
 	}
 	for _, tt := range tests {
