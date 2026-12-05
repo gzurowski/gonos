@@ -57,6 +57,7 @@ func TestGetMetadataRejects(t *testing.T) {
 		{"album list type in another case", "albums:Newest"},
 		{"genre without a name", "genre:"},
 		{"playlist without an ID", "playlist:"},
+		{"directory without an ID", "directory:"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -618,6 +619,46 @@ func TestGetMetadataPlaylistTracks(t *testing.T) {
 	}
 }
 
+func TestGetMetadataDirectory(t *testing.T) {
+	// Arrange: a directory with a directory and a song
+	var gotID string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotID = r.URL.Query().Get("id")
+		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","directory":{"id":"al-3","name":"CARNÚN","child":[`+
+			`{"id":"al-4","title":"First Album","isDir":true},`+
+			`{"id":"tr-9","title":"Loose Song","isDir":false,"album":"CARNÚN","albumId":"al-3","artist":"CARNÚN","artistId":"ar-1",`+
+			`"track":1,"duration":215,"contentType":"audio/flac"}]}}}`)
+	}))
+	defer srv.Close()
+	s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
+
+	// Act
+	resp, err := s.getMetadata(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "directory:al-3", 0, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := xml.Marshal(resp)
+
+	// Assert: Subsonic is asked for the directory in the ID
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gotID != "al-3" {
+		t.Errorf("directory ID = %q, want %q", gotID, "al-3")
+	}
+	want := `<getMetadataResponse xmlns="http://www.sonos.com/Services/1.1"><getMetadataResult>` +
+		`<index>0</index><count>2</count><total>2</total>` +
+		`<mediaCollection><id>directory:al-4</id><itemType>container</itemType><title>First Album</title></mediaCollection>` +
+		`<mediaMetadata><id>track:tr-9</id><itemType>track</itemType><title>Loose Song</title><mimeType>audio/flac</mimeType>` +
+		`<trackMetadata><artistId>artist:ar-1</artistId><artist>CARNÚN</artist><albumId>album:al-3</albumId><album>CARNÚN</album>` +
+		`<duration>215</duration><trackNumber>1</trackNumber></trackMetadata>` +
+		`<dynamic><property><name>rating</name><value>100</value></property></dynamic>` +
+		`</mediaMetadata></getMetadataResult></getMetadataResponse>`
+	if string(got) != want {
+		t.Errorf("response = %s, want %s", got, want)
+	}
+}
+
 func TestGetMetadataSubsonicError(t *testing.T) {
 	// Arrange: the password changed after the login
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -627,7 +668,7 @@ func TestGetMetadataSubsonicError(t *testing.T) {
 	s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
 
 	// One ID for each list that gonos reads as a whole.
-	for _, id := range []string{"artists", "artist:16", "album:al-1", "albums:random", "genres", "playlists", "playlist:pl-1"} {
+	for _, id := range []string{"artists", "artist:16", "album:al-1", "albums:random", "genres", "playlists", "playlist:pl-1", "directory:al-3"} {
 		t.Run(id, func(t *testing.T) {
 			// Act
 			_, err := s.getMetadata(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, id, 0, 100)
