@@ -41,6 +41,12 @@ func searchRequest(id, term string, index, count int) string {
 		`<index>` + strconv.Itoa(index) + `</index><count>` + strconv.Itoa(count) + `</count></search>`
 }
 
+// rateItemRequest returns the SOAP body of a rateItem request.
+func rateItemRequest(id string, rating int) string {
+	return `<rateItem xmlns="http://www.sonos.com/Services/1.1"><id>` + id + `</id>` +
+		`<rating>` + strconv.Itoa(rating) + `</rating></rateItem>`
+}
+
 func TestHandleSOAP(t *testing.T) {
 	tests := []struct {
 		name string
@@ -113,6 +119,7 @@ func TestHandleSOAPRejectsToken(t *testing.T) {
 	}{
 		{"no token", soapEnvelope(getRoot), "", "Client.LoginUnsupported"},
 		{"search, no token", soapEnvelope(searchRequest("artists", "car", 0, 100)), "", "Client.LoginUnsupported"},
+		{"rateItem, no token", soapEnvelope(rateItemRequest("track:42", 101)), "", "Client.LoginUnsupported"},
 		{"bad token in the SOAP header", soapEnvelopeWithToken("not a token", getRoot), "", "Client.LoginUnauthorized"},
 		{"bad token in Authorization", soapEnvelope(getRoot), "Bearer not-a-token", "Client.LoginUnauthorized"},
 		// The token in the SOAP header comes first, so the good one is not read.
@@ -290,6 +297,34 @@ func TestHandleSOAPSearch(t *testing.T) {
 		t.Errorf("query = %q, want %q", gotQuery, want)
 	}
 	if want := "<searchResult><index>0</index><count>1</count><total>1</total><mediaCollection><id>artist:42</id>"; !strings.Contains(rec.Body.String(), want) {
+		t.Errorf("body = %s, want it to contain %s", rec.Body, want)
+	}
+}
+
+func TestHandleSOAPRateItem(t *testing.T) {
+	// Arrange
+	var gotPath string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.Path
+		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1"}}`)
+	}))
+	defer srv.Close()
+	s := &server{tokens: newTestTokenSealer(t, 1), subsonic: newTestSubsonicClient(t, srv.URL)}
+	rec := httptest.NewRecorder()
+	body := soapEnvelopeWithToken(storedToken, rateItemRequest("track:42", 101))
+	req := httptest.NewRequest(http.MethodPost, "/ws/sonos", strings.NewReader(body))
+
+	// Act
+	s.routes().ServeHTTP(rec, req)
+
+	// Assert: Subsonic gets the call for the rating of the request
+	if rec.Code != http.StatusOK {
+		t.Errorf("status %d, want %d", rec.Code, http.StatusOK)
+	}
+	if want := "/rest/star"; gotPath != want {
+		t.Errorf("path = %q, want %q", gotPath, want)
+	}
+	if want := "<rateItemResult><shouldSkip>false</shouldSkip></rateItemResult>"; !strings.Contains(rec.Body.String(), want) {
 		t.Errorf("body = %s, want it to contain %s", rec.Body, want)
 	}
 }
