@@ -155,6 +155,53 @@ func TestSearchRejects(t *testing.T) {
 	}
 }
 
+func TestSearchMenu(t *testing.T) {
+	// Arrange: the search menu needs no Subsonic server
+	s := &server{}
+
+	// Act
+	resp, err := s.getMetadata(t.Context(), credentials{}, "search", 0, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := xml.Marshal(resp)
+
+	// Assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `<getMetadataResponse xmlns="http://www.sonos.com/Services/1.1"><getMetadataResult>` +
+		`<index>0</index><count>3</count><total>3</total>` +
+		`<mediaCollection><id>artists</id><itemType>search</itemType><title>Artists</title></mediaCollection>` +
+		`<mediaCollection><id>albums</id><itemType>search</itemType><title>Albums</title></mediaCollection>` +
+		`<mediaCollection><id>tracks</id><itemType>search</itemType><title>Tracks</title></mediaCollection>` +
+		`</getMetadataResult></getMetadataResponse>`
+	if string(got) != want {
+		t.Errorf("response = %s, want %s", got, want)
+	}
+}
+
+func TestSearchMenuCategories(t *testing.T) {
+	// Arrange: a server that finds nothing
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","searchResult3":{}}}`)
+	}))
+	defer srv.Close()
+	s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
+
+	for _, entry := range searchMenu {
+		t.Run(entry.ID, func(t *testing.T) {
+			// Act
+			_, err := s.search(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, entry.ID, "car", 0, 100)
+
+			// Assert: search answers the category of the entry
+			if err != nil {
+				t.Errorf("err = %v, want nil", err)
+			}
+		})
+	}
+}
+
 func TestSearchSubsonicError(t *testing.T) {
 	// Arrange: the password changed after the login
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
