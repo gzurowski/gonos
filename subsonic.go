@@ -421,33 +421,30 @@ func (c *subsonicClient) playlistSongs(ctx context.Context, creds credentials, p
 	return resp.Playlist.Entry, nil
 }
 
-// searchArtists returns one page of the artists that match the query:
-// at most count artists, from offset on.
-func (c *subsonicClient) searchArtists(ctx context.Context, creds credentials, query string, offset, count int) ([]artist, error) {
-	result, err := c.search(ctx, creds, query, "artist", offset, count)
+// searchArtists returns the first artists that match the query, at most count of them.
+func (c *subsonicClient) searchArtists(ctx context.Context, creds credentials, query string, count int) ([]artist, error) {
+	result, err := c.search(ctx, creds, query, "artist", count)
 	return result.Artist, err
 }
 
-// searchAlbums returns one page of the albums that match the query:
-// at most count albums, from offset on.
-func (c *subsonicClient) searchAlbums(ctx context.Context, creds credentials, query string, offset, count int) ([]album, error) {
-	result, err := c.search(ctx, creds, query, "album", offset, count)
+// searchAlbums returns the first albums that match the query, at most count of them.
+func (c *subsonicClient) searchAlbums(ctx context.Context, creds credentials, query string, count int) ([]album, error) {
+	result, err := c.search(ctx, creds, query, "album", count)
 	return result.Album, err
 }
 
-// searchSongs returns one page of the songs that match the query:
-// at most count songs, from offset on.
-func (c *subsonicClient) searchSongs(ctx context.Context, creds credentials, query string, offset, count int) ([]song, error) {
-	result, err := c.search(ctx, creds, query, "song", offset, count)
+// searchSongs returns the first songs that match the query, at most count of them.
+func (c *subsonicClient) searchSongs(ctx context.Context, creds credentials, query string, count int) ([]song, error) {
+	result, err := c.search(ctx, creds, query, "song", count)
 	return result.Song, err
 }
 
-// search returns one page of the items of one kind that match the query.
+// search returns the first items of one kind that match the query, at most count of them.
 // kind is "artist", "album" or "song".
 // The counts of the other two kinds are 0, so the server sends one kind only.
 //
 // See: https://opensubsonic.github.io/docs/endpoints/search3/
-func (c *subsonicClient) search(ctx context.Context, creds credentials, query, kind string, offset, count int) (searchResult3, error) {
+func (c *subsonicClient) search(ctx context.Context, creds credentials, query, kind string, count int) (searchResult3, error) {
 	if count <= 0 {
 		return searchResult3{}, nil
 	}
@@ -458,7 +455,6 @@ func (c *subsonicClient) search(ctx context.Context, creds credentials, query, k
 		"songCount":   {"0"},
 	}
 	params.Set(kind+"Count", strconv.Itoa(count))
-	params.Set(kind+"Offset", strconv.Itoa(offset))
 	resp, err := c.get(ctx, creds, "search3", params)
 	if err != nil {
 		return searchResult3{}, err
