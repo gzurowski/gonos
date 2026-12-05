@@ -899,6 +899,96 @@ func TestSearchError(t *testing.T) {
 	}
 }
 
+func TestMusicFolders(t *testing.T) {
+	tests := []struct {
+		name         string
+		musicFolders string // the result in the response
+		want         []musicFolder
+	}{
+		{
+			"two music folders",
+			`{"musicFolder":[{"id":0,"name":"music"},{"id":1,"name":"Audio Books"}]}`,
+			[]musicFolder{{ID: 0, Name: "music"}, {ID: 1, Name: "Audio Books"}},
+		},
+		{"no music folders", `{}`, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			var gotPath string
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				gotPath = r.URL.Path
+				io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","musicFolders":`+tt.musicFolders+`}}`)
+			}))
+			defer srv.Close()
+			c := newTestSubsonicClient(t, srv.URL)
+
+			// Act
+			got, err := c.musicFolders(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"})
+
+			// Assert
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := "/rest/getMusicFolders"; gotPath != want {
+				t.Errorf("path = %q, want %q", gotPath, want)
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("music folders = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestMusicFolderDirectories(t *testing.T) {
+	tests := []struct {
+		name          string
+		musicFolderID int
+		indexes       string // the result in the response
+		want          []directory
+	}{
+		{
+			// A server can give its first music folder the ID 0.
+			"two indexes",
+			0,
+			`{"ignoredArticles":"","lastModified":0,"index":[` +
+				`{"name":"c","artist":[{"id":"al-3","name":"CARNÚN","albumCount":1},{"id":"al-9","name":"Chi.Otic","albumCount":0}]},` +
+				`{"name":"i","artist":[{"id":"al-4","name":"IOK-1","albumCount":2}]}]}`,
+			[]directory{{ID: "al-3", Name: "CARNÚN"}, {ID: "al-9", Name: "Chi.Otic"}, {ID: "al-4", Name: "IOK-1"}},
+		},
+		{"empty music folder", 2, `{"ignoredArticles":"","lastModified":0,"index":[]}`, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			var got *url.URL
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				got = r.URL
+				io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","indexes":`+tt.indexes+`}}`)
+			}))
+			defer srv.Close()
+			c := newTestSubsonicClient(t, srv.URL)
+
+			// Act
+			dirs, err := c.musicFolderDirectories(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, tt.musicFolderID)
+
+			// Assert
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := "/rest/getIndexes"; got.Path != want {
+				t.Errorf("path = %q, want %q", got.Path, want)
+			}
+			if id, want := got.Query().Get("musicFolderId"), strconv.Itoa(tt.musicFolderID); id != want {
+				t.Errorf("musicFolderId = %q, want %q", id, want)
+			}
+			if !slices.Equal(dirs, tt.want) {
+				t.Errorf("directories = %v, want %v", dirs, tt.want)
+			}
+		})
+	}
+}
+
 func TestStream(t *testing.T) {
 	tests := []struct {
 		name      string
