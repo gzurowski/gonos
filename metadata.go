@@ -281,6 +281,8 @@ func (s *server) list(ctx context.Context, creds credentials, id string) (mediaL
 		return s.playlistList(ctx, creds)
 	case "genres":
 		return s.genreList(ctx, creds)
+	case "folders":
+		return s.musicFolderList(ctx, creds)
 	}
 	if artistID, ok := strings.CutPrefix(id, "artist:"); ok && artistID != "" {
 		return s.artistAlbumList(ctx, creds, artistID)
@@ -290,6 +292,9 @@ func (s *server) list(ctx context.Context, creds credentials, id string) (mediaL
 	}
 	if playlistID, ok := strings.CutPrefix(id, "playlist:"); ok && playlistID != "" {
 		return s.playlistTrackList(ctx, creds, playlistID)
+	}
+	if musicFolderID, ok := parseMusicFolderID(id); ok {
+		return s.musicFolderDirectoryList(ctx, creds, musicFolderID)
 	}
 	if directoryID, ok := strings.CutPrefix(id, "directory:"); ok && directoryID != "" {
 		return s.directoryList(ctx, creds, directoryID)
@@ -450,6 +455,41 @@ func (s *server) playlistTrackList(ctx context.Context, creds credentials, playl
 		return mediaList{}, err
 	}
 	return mediaList{Metadata: trackItems(songs)}, nil
+}
+
+// musicFolderList returns the music folders, in the order of the server.
+// Each one opens with the ID "musicFolder:" + its number.
+func (s *server) musicFolderList(ctx context.Context, creds credentials) (mediaList, error) {
+	folders, err := s.subsonic.musicFolders(ctx, creds)
+	if err != nil {
+		return mediaList{}, err
+	}
+	items := make([]mediaCollection, len(folders))
+	for i, f := range folders {
+		items[i] = mediaCollection{ID: "musicFolder:" + strconv.Itoa(f.ID), ItemType: itemContainer, Title: f.Name}
+	}
+	return mediaList{Collections: items}, nil
+}
+
+// parseMusicFolderID returns the number in the ID of a music folder: "musicFolder:" + a number.
+// Other text after the prefix is not an ID, so it does not reach Subsonic.
+func parseMusicFolderID(id string) (int, bool) {
+	number, ok := strings.CutPrefix(id, "musicFolder:")
+	if !ok {
+		return 0, false
+	}
+	n, err := strconv.Atoi(number)
+	return n, err == nil
+}
+
+// musicFolderDirectoryList returns the directories at the top level of the music folder with the given number.
+// Subsonic has no pages for them, so every page reads the whole list.
+func (s *server) musicFolderDirectoryList(ctx context.Context, creds credentials, musicFolderID int) (mediaList, error) {
+	dirs, err := s.subsonic.musicFolderDirectories(ctx, creds, musicFolderID)
+	if err != nil {
+		return mediaList{}, err
+	}
+	return mediaList{Collections: directoryItems(dirs)}, nil
 }
 
 // directoryList returns the directories and the tracks in the directory with the given Subsonic ID.
