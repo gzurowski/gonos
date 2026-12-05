@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/xml"
@@ -151,4 +152,39 @@ func (s *server) getMediaURI(token, id string) (getMediaURIResponse, error) {
 		URI:         streamURL.String(),
 		HTTPHeaders: []httpHeader{{Name: "authorization", Value: token}},
 	}, nil
+}
+
+// rateItemResponse represents the response from the rateItem API.
+//
+// See: https://docs.sonos.com/docs/rateitem
+type rateItemResponse struct {
+	XMLName xml.Name `xml:"http://www.sonos.com/Services/1.1 rateItemResponse"`
+	// ShouldSkip tells the player to skip the track. gonos never sets it.
+	ShouldSkip bool `xml:"rateItemResult>shouldSkip"`
+}
+
+// rateItem sets the rating of the track with the given ID, as the user in creds.
+// The Sonos app sends it when the user taps the heart button.
+//
+// See: https://docs.sonos.com/docs/rateitem
+func (s *server) rateItem(ctx context.Context, creds credentials, id string, rating int) (rateItemResponse, error) {
+	songID, ok := strings.CutPrefix(id, "track:")
+	if !ok || songID == "" {
+		return rateItemResponse{}, smapi.ErrItemNotFound
+	}
+	if err := s.setRating(ctx, creds, songID, rating); err != nil {
+		return rateItemResponse{}, subsonicFault(err)
+	}
+	return rateItemResponse{}, nil
+}
+
+// setRating gives the song a star or removes its star.
+func (s *server) setRating(ctx context.Context, creds credentials, songID string, rating int) error {
+	switch rating {
+	case ratingStarred:
+		return s.subsonic.star(ctx, creds, songID)
+	case ratingNotStarred:
+		return s.subsonic.unstar(ctx, creds, songID)
+	}
+	return fmt.Errorf("unsupported rating %d", rating)
 }

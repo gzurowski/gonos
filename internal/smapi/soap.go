@@ -36,6 +36,7 @@ type Request struct {
 	Term     string `xml:"term"`
 	Index    int    `xml:"index"`
 	Count    int    `xml:"count"`
+	Rating   int    `xml:"rating"`
 }
 
 // ReadRequest decodes a SOAP envelope. It returns the single request in the body
