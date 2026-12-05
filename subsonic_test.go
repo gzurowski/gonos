@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -1079,6 +1080,65 @@ func TestNowPlaying(t *testing.T) {
 	}
 	if want := "c=gonos&f=json&id=tr-7&s=def&submission=false&t=abc&u=bob&v=1.16.1"; got.RawQuery != want {
 		t.Errorf("query = %q, want %q", got.RawQuery, want)
+	}
+}
+
+// starCalls are the two calls that change the star of a song.
+var starCalls = []struct {
+	endpoint string
+	call     func(*subsonicClient, context.Context, credentials, string) error
+}{
+	{"star", (*subsonicClient).star},
+	{"unstar", (*subsonicClient).unstar},
+}
+
+func TestStarCalls(t *testing.T) {
+	for _, tt := range starCalls {
+		t.Run(tt.endpoint, func(t *testing.T) {
+			// Arrange
+			var got *url.URL
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				got = r.URL
+				io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1"}}`)
+			}))
+			defer srv.Close()
+			c := newTestSubsonicClient(t, srv.URL)
+
+			// Act
+			err := tt.call(c, t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "tr-7")
+
+			// Assert
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := "/rest/" + tt.endpoint; got.Path != want {
+				t.Errorf("path = %q, want %q", got.Path, want)
+			}
+			if want := "c=gonos&f=json&id=tr-7&s=def&t=abc&u=bob&v=1.16.1"; got.RawQuery != want {
+				t.Errorf("query = %q, want %q", got.RawQuery, want)
+			}
+		})
+	}
+}
+
+func TestStarCallsError(t *testing.T) {
+	// Arrange: a server that does not know the song
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		io.WriteString(w, `{"subsonic-response":{"status":"failed","version":"1.16.1","error":{"code":70,"message":"Song not found"}}}`)
+	}))
+	defer srv.Close()
+	c := newTestSubsonicClient(t, srv.URL)
+
+	for _, tt := range starCalls {
+		t.Run(tt.endpoint, func(t *testing.T) {
+			// Act
+			err := tt.call(c, t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "tr-7")
+
+			// Assert: the caller learns that the star did not change
+			if e, ok := errors.AsType[*subsonicError](err); !ok || e.Code != codeNotFound {
+				t.Errorf("error = %v, want Subsonic error code %d", err, codeNotFound)
+			}
+		})
 	}
 }
 

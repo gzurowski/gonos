@@ -528,6 +528,22 @@ func (c *subsonicClient) nowPlaying(ctx context.Context, creds credentials, song
 	return err
 }
 
+// star marks the song with the given ID as a favorite of the user.
+//
+// See: https://opensubsonic.github.io/docs/endpoints/star/
+func (c *subsonicClient) star(ctx context.Context, creds credentials, songID string) error {
+	_, err := c.get(ctx, creds, "star", url.Values{"id": {songID}})
+	return err
+}
+
+// unstar removes the mark that star sets.
+//
+// See: https://opensubsonic.github.io/docs/endpoints/unstar/
+func (c *subsonicClient) unstar(ctx context.Context, creds credentials, songID string) error {
+	_, err := c.get(ctx, creds, "unstar", url.Values{"id": {songID}})
+	return err
+}
+
 // get calls an API endpoint as the user in creds.
 func (c *subsonicClient) get(ctx context.Context, creds credentials, endpoint string, params url.Values) (*subsonicResponse, error) {
 	resp, err := c.do(ctx, creds, endpoint, params)
