@@ -44,7 +44,8 @@ func TestSearch(t *testing.T) {
 			countParam: "songCount",
 			want: `<mediaMetadata><id>track:tr-3</id><itemType>track</itemType><title>Cardinal</title><mimeType>audio/flac</mimeType>` +
 				`<trackMetadata><artistId>artist:ar-1</artistId><artist>CARNÚN</artist><albumId>album:al-3</albumId><album>Cargo</album>` +
-				`<duration>215</duration><trackNumber>2</trackNumber></trackMetadata></mediaMetadata>`,
+				`<duration>215</duration><trackNumber>2</trackNumber></trackMetadata>` +
+				`<dynamic><property><name>rating</name><value>100</value></property></dynamic></mediaMetadata>`,
 		},
 	}
 	for _, tt := range tests {

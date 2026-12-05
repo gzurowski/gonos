@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/xml"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/gzurowski/gonos/internal/smapi"
@@ -75,7 +76,7 @@ type mediaCollection struct {
 }
 
 // mediaMetadata is an item that the user can play, such as a track.
-// The Sonos schema has more elements. These five are the required ones.
+// The Sonos schema has more elements.
 type mediaMetadata struct {
 	ID       string   `xml:"id"`
 	ItemType itemType `xml:"itemType"`
@@ -83,6 +84,16 @@ type mediaMetadata struct {
 	// MimeType is the format of the audio, such as 'audio/flac'.
 	MimeType string        `xml:"mimeType"`
 	Track    trackMetadata `xml:"trackMetadata"`
+	// Optional elements follow:
+	// Properties are the values of the item that can change.
+	// All of them are in one 'dynamic' element.
+	Properties []property `xml:"dynamic>property"`
+}
+
+// property is a value with a name, such as the rating of a track.
+type property struct {
+	Name  string `xml:"name"`
+	Value string `xml:"value"`
 }
 
 // trackMetadata describes a track.
@@ -463,7 +474,29 @@ func trackItem(sg song) mediaMetadata {
 			Duration:    sg.Duration,
 			TrackNumber: sg.Track,
 		},
+		Properties: []property{{Name: ratingProperty, Value: strconv.Itoa(rating(sg))}},
 	}
+}
+
+// ratingProperty is the name of the property with the rating of a track.
+// The Sonos app shows the rating as a heart button.
+// The Content Action in the Sonos developer portal must have the same name.
+//
+// See: https://docs.sonos.com/sonos-demo/docs/develop-ratings
+const ratingProperty = "rating"
+
+// The ratings of a track. The Content Action must have the same numbers.
+const (
+	ratingNotStarred = 100
+	ratingStarred    = 101
+)
+
+// rating returns the rating of a song.
+func rating(sg song) int {
+	if sg.Starred != "" {
+		return ratingStarred
+	}
+	return ratingNotStarred
 }
 
 // prefixedID returns the prefix + the Subsonic ID of an item.

@@ -179,6 +179,9 @@ type song struct {
 	// TranscodedContentType is the type of the stream when Subsonic converts the song.
 	// It is empty when Subsonic sends the file as it is.
 	TranscodedContentType string `json:"transcodedContentType"`
+	// Starred is the date when the user gave the song a star.
+	// It is empty for a song without a star.
+	Starred string `json:"starred"`
 }
 
 // genre is a genre in the music library. It has no ID: its name identifies it.
