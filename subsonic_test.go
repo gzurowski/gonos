@@ -744,7 +744,7 @@ func TestSearchArtists(t *testing.T) {
 	c := newTestSubsonicClient(t, srv.URL)
 
 	// Act
-	artists, err := c.searchArtists(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, query, 40, 2)
+	artists, err := c.searchArtists(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, query, 2)
 
 	// Assert
 	if err != nil {
@@ -753,7 +753,7 @@ func TestSearchArtists(t *testing.T) {
 	if want := "/rest/search3"; got.Path != want {
 		t.Errorf("path = %q, want %q", got.Path, want)
 	}
-	if want := "albumCount=0&artistCount=2&artistOffset=40&c=gonos&f=json&query=car%26u%3Dmallory&s=def&songCount=0&t=abc&u=bob&v=1.16.1"; got.RawQuery != want {
+	if want := "albumCount=0&artistCount=2&c=gonos&f=json&query=car%26u%3Dmallory&s=def&songCount=0&t=abc&u=bob&v=1.16.1"; got.RawQuery != want {
 		t.Errorf("query = %q, want %q", got.RawQuery, want)
 	}
 	want := []artist{{ID: "ar-1", Name: "CARNÚN"}, {ID: "ar-2", Name: "Carousel"}}
@@ -774,7 +774,7 @@ func TestSearchAlbums(t *testing.T) {
 	c := newTestSubsonicClient(t, srv.URL)
 
 	// Act
-	albums, err := c.searchAlbums(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "first album", 40, 2)
+	albums, err := c.searchAlbums(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "first album", 2)
 
 	// Assert
 	if err != nil {
@@ -783,7 +783,7 @@ func TestSearchAlbums(t *testing.T) {
 	if want := "/rest/search3"; got.Path != want {
 		t.Errorf("path = %q, want %q", got.Path, want)
 	}
-	if want := "albumCount=2&albumOffset=40&artistCount=0&c=gonos&f=json&query=first+album&s=def&songCount=0&t=abc&u=bob&v=1.16.1"; got.RawQuery != want {
+	if want := "albumCount=2&artistCount=0&c=gonos&f=json&query=first+album&s=def&songCount=0&t=abc&u=bob&v=1.16.1"; got.RawQuery != want {
 		t.Errorf("query = %q, want %q", got.RawQuery, want)
 	}
 	want := []album{{ID: "al-1", Name: "First Album", Artist: "CARNÚN", ArtistID: "ar-1"}, {ID: "al-4", Name: "First Light"}}
@@ -806,7 +806,7 @@ func TestSearchSongs(t *testing.T) {
 	c := newTestSubsonicClient(t, srv.URL)
 
 	// Act
-	songs, err := c.searchSongs(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "second", 40, 2)
+	songs, err := c.searchSongs(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "second", 2)
 
 	// Assert
 	if err != nil {
@@ -815,7 +815,7 @@ func TestSearchSongs(t *testing.T) {
 	if want := "/rest/search3"; got.Path != want {
 		t.Errorf("path = %q, want %q", got.Path, want)
 	}
-	if want := "albumCount=0&artistCount=0&c=gonos&f=json&query=second&s=def&songCount=2&songOffset=40&t=abc&u=bob&v=1.16.1"; got.RawQuery != want {
+	if want := "albumCount=0&artistCount=0&c=gonos&f=json&query=second&s=def&songCount=2&t=abc&u=bob&v=1.16.1"; got.RawQuery != want {
 		t.Errorf("query = %q, want %q", got.RawQuery, want)
 	}
 	want := []song{
@@ -857,9 +857,9 @@ func TestSearchCount(t *testing.T) {
 			creds := credentials{user: "bob", hash: "abc", salt: "def"}
 
 			// Act
-			artists, errArtists := c.searchArtists(t.Context(), creds, "car", 0, tt.count)
-			albums, errAlbums := c.searchAlbums(t.Context(), creds, "car", 0, tt.count)
-			songs, errSongs := c.searchSongs(t.Context(), creds, "car", 0, tt.count)
+			artists, errArtists := c.searchArtists(t.Context(), creds, "car", tt.count)
+			albums, errAlbums := c.searchAlbums(t.Context(), creds, "car", tt.count)
+			songs, errSongs := c.searchSongs(t.Context(), creds, "car", tt.count)
 
 			// Assert
 			if err := errors.Join(errArtists, errAlbums, errSongs); err != nil {
@@ -885,9 +885,9 @@ func TestSearchError(t *testing.T) {
 	creds := credentials{user: "bob", hash: "abc", salt: "def"}
 
 	// Act
-	_, errArtists := c.searchArtists(t.Context(), creds, "car", 0, 10)
-	_, errAlbums := c.searchAlbums(t.Context(), creds, "car", 0, 10)
-	_, errSongs := c.searchSongs(t.Context(), creds, "car", 0, 10)
+	_, errArtists := c.searchArtists(t.Context(), creds, "car", 10)
+	_, errAlbums := c.searchAlbums(t.Context(), creds, "car", 10)
+	_, errSongs := c.searchSongs(t.Context(), creds, "car", 10)
 
 	// Assert: the caller can still read the error code
 	for _, err := range []error{errArtists, errAlbums, errSongs} {

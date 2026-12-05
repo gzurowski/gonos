@@ -75,6 +75,8 @@ func (s *server) dispatch(ctx context.Context, req smapi.Request, token string) 
 		return s.getMediaURI(token, req.ID)
 	case "getMetadata":
 		return s.getMetadata(ctx, creds, req.ID, req.Index, req.Count)
+	case "search":
+		return s.search(ctx, creds, req.ID, req.Term, req.Index, req.Count)
 	}
 	return nil, errors.New("unsupported operation")
 }

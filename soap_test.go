@@ -35,6 +35,12 @@ func getMetadataRequest(id string, index, count int) string {
 		`<index>` + strconv.Itoa(index) + `</index><count>` + strconv.Itoa(count) + `</count></getMetadata>`
 }
 
+// searchRequest returns the SOAP body of a search request.
+func searchRequest(id, term string, index, count int) string {
+	return `<search xmlns="http://www.sonos.com/Services/1.1"><id>` + id + `</id><term>` + term + `</term>` +
+		`<index>` + strconv.Itoa(index) + `</index><count>` + strconv.Itoa(count) + `</count></search>`
+}
+
 func TestHandleSOAP(t *testing.T) {
 	tests := []struct {
 		name string
@@ -106,6 +112,7 @@ func TestHandleSOAPRejectsToken(t *testing.T) {
 		want          string // the fault code
 	}{
 		{"no token", soapEnvelope(getRoot), "", "Client.LoginUnsupported"},
+		{"search, no token", soapEnvelope(searchRequest("artists", "car", 0, 100)), "", "Client.LoginUnsupported"},
 		{"bad token in the SOAP header", soapEnvelopeWithToken("not a token", getRoot), "", "Client.LoginUnauthorized"},
 		{"bad token in Authorization", soapEnvelope(getRoot), "Bearer not-a-token", "Client.LoginUnauthorized"},
 		// The token in the SOAP header comes first, so the good one is not read.
@@ -255,6 +262,34 @@ func TestHandleSOAPGetExtendedMetadata(t *testing.T) {
 		t.Errorf("status %d, want %d", rec.Code, http.StatusOK)
 	}
 	if want := "<getExtendedMetadataResult><mediaMetadata><id>track:42</id><itemType>track</itemType><title>First Song</title>"; !strings.Contains(rec.Body.String(), want) {
+		t.Errorf("body = %s, want it to contain %s", rec.Body, want)
+	}
+}
+
+func TestHandleSOAPSearch(t *testing.T) {
+	// Arrange
+	var gotQuery string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotQuery = r.URL.Query().Get("query")
+		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","searchResult3":{"artist":[{"id":"42","name":"Drum & Bass Arena"}]}}}`)
+	}))
+	defer srv.Close()
+	s := &server{tokens: newTestTokenSealer(t, 1), subsonic: newTestSubsonicClient(t, srv.URL)}
+	rec := httptest.NewRecorder()
+	body := soapEnvelopeWithToken(storedToken, searchRequest("artists", "Drum &amp; Bass", 0, 100))
+	req := httptest.NewRequest(http.MethodPost, "/ws/sonos", strings.NewReader(body))
+
+	// Act
+	s.routes().ServeHTTP(rec, req)
+
+	// Assert: Subsonic gets the term of the request
+	if rec.Code != http.StatusOK {
+		t.Errorf("status %d, want %d", rec.Code, http.StatusOK)
+	}
+	if want := "Drum & Bass"; gotQuery != want {
+		t.Errorf("query = %q, want %q", gotQuery, want)
+	}
+	if want := "<searchResult><index>0</index><count>1</count><total>1</total><mediaCollection><id>artist:42</id>"; !strings.Contains(rec.Body.String(), want) {
 		t.Errorf("body = %s, want it to contain %s", rec.Body, want)
 	}
 }

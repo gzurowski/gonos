@@ -1,0 +1,54 @@
+package main
+
+import (
+	"context"
+	"encoding/xml"
+	"strings"
+
+	"github.com/gzurowski/gonos/internal/smapi"
+)
+
+// maxSearchResults is the largest number of matches that gonos shows of one search.
+// Subsonic reports no total for a search, so Gonos reads the matches up to this number and counts them.
+const maxSearchResults = 100
+
+// maxTermLength is the longest search term in bytes that Gonos sends to Subsonic.
+const maxTermLength = 128
+
+// searchResponse represents the response from the search API.
+// It contains one page of the matches.
+//
+// See: https://docs.sonos.com/docs/search
+type searchResponse struct {
+	XMLName xml.Name  `xml:"http://www.sonos.com/Services/1.1 searchResponse"`
+	Result  mediaList `xml:"searchResult"`
+}
+
+// search returns one page of the items that match the term in the category with the given ID.
+//
+// See: https://docs.sonos.com/docs/search
+func (s *server) search(ctx context.Context, creds credentials, id, term string, index, count int) (searchResponse, error) {
+	l, err := s.searchList(ctx, creds, id, strings.TrimSpace(term))
+	if err != nil {
+		return searchResponse{}, subsonicFault(err)
+	}
+	return searchResponse{Result: page(l, index, count)}, nil
+}
+
+// searchList returns the first matches for the term, at most maxSearchResults.
+// Every page reads them again, so the total is the same for each page.
+// A term that is empty or too long has no matches and makes no call:
+// a Subsonic server answers an empty query with its whole library.
+func (s *server) searchList(ctx context.Context, creds credentials, id, term string) (mediaList, error) {
+	if term == "" || len(term) > maxTermLength {
+		return mediaList{}, nil
+	}
+	if id != "artists" {
+		return mediaList{}, smapi.ErrItemNotFound
+	}
+	artists, err := s.subsonic.searchArtists(ctx, creds, term, maxSearchResults)
+	if err != nil {
+		return mediaList{}, err
+	}
+	return mediaList{Collections: artistItems(artists)}, nil
+}
