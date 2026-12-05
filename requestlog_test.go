@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 )
 
 // newTestLogger returns a logger that writes debug lines without the time to buf.
@@ -24,26 +26,30 @@ func newTestLogger(buf *bytes.Buffer) *slog.Logger {
 }
 
 func TestLogRequests(t *testing.T) {
-	// Arrange
-	var buf bytes.Buffer
-	h := logRequests(newTestLogger(&buf), http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusUnauthorized)
-	}))
-	req := httptest.NewRequest(http.MethodGet, "/art/9xq2?linkCode=C", nil)
-	req.Header.Set("Authorization", "Bearer s3cret")
-	req.Header.Set("User-Agent", "Linux UPnP/1.0 Sonos/85.0-64200 (ZPS33)")
-	req.Header.Set("X-Forwarded-For", "203.0.113.7")
+	// The bubble has a fake clock, so the duration is exact.
+	synctest.Test(t, func(t *testing.T) {
+		// Arrange
+		var buf bytes.Buffer
+		h := logRequests(newTestLogger(&buf), http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			time.Sleep(250 * time.Millisecond)
+			w.WriteHeader(http.StatusUnauthorized)
+		}))
+		req := httptest.NewRequest(http.MethodGet, "/art/9xq2?linkCode=C", nil)
+		req.Header.Set("Authorization", "Bearer s3cret")
+		req.Header.Set("User-Agent", "Linux UPnP/1.0 Sonos/85.0-64200 (ZPS33)")
+		req.Header.Set("X-Forwarded-For", "203.0.113.7")
 
-	// Act
-	h.ServeHTTP(httptest.NewRecorder(), req)
+		// Act
+		h.ServeHTTP(httptest.NewRecorder(), req)
 
-	// Assert: the query and the token are left out.
-	want := `level=DEBUG msg=request method=GET path=/art/9xq2 status=401 remote=192.0.2.1:1234 ` +
-		`forwarded_for=203.0.113.7 user_agent="Linux UPnP/1.0 Sonos/85.0-64200 (ZPS33)" ` +
-		`authorization=true x_auth_token=false` + "\n"
-	if got := buf.String(); got != want {
-		t.Errorf("log line:\n got %s\nwant %s", got, want)
-	}
+		// Assert: the query and the token are left out.
+		want := `level=DEBUG msg=request method=GET path=/art/9xq2 status=401 duration=250ms remote=192.0.2.1:1234 ` +
+			`forwarded_for=203.0.113.7 user_agent="Linux UPnP/1.0 Sonos/85.0-64200 (ZPS33)" ` +
+			`authorization=true x_auth_token=false` + "\n"
+		if got := buf.String(); got != want {
+			t.Errorf("log line:\n got %s\nwant %s", got, want)
+		}
+	})
 }
 
 func TestLogRequestsStatus(t *testing.T) {
