@@ -38,6 +38,7 @@ const (
 	itemAlbum     itemType = "album"     // an album, which opens its tracks
 	itemPlaylist  itemType = "playlist"  // a playlist, which opens its tracks
 	itemTrack     itemType = "track"     // a track, which can be played
+	itemSearch    itemType = "search"    // a search category, only in the list with the ID "search"
 )
 
 // getMetadataResponse represents the response from the getMetadata API.
@@ -259,6 +260,8 @@ func (s *server) list(ctx context.Context, creds credentials, id string) (mediaL
 	switch id {
 	case "root":
 		return mediaList{Collections: rootMenu}, nil
+	case "search":
+		return mediaList{Collections: searchMenu}, nil
 	case "artists":
 		return s.artistList(ctx, creds)
 	case "albums:random":

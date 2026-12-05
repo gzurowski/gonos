@@ -15,6 +15,18 @@ const maxSearchResults = 100
 // maxTermLength is the longest search term in bytes that Gonos sends to Subsonic.
 const maxTermLength = 128
 
+// searchMenu is the list of the search categories.
+// The Sonos desktop apps read it with a getMetadata request for the ID "search".
+// The phone apps get the same IDs from the Sonos developer portal.
+// Sonos sends the ID of a category back as the ID of a search request.
+//
+// See: https://docs.sonos.com/docs/add-search
+var searchMenu = []mediaCollection{
+	{ID: "artists", ItemType: itemSearch, Title: "Artists"},
+	{ID: "albums", ItemType: itemSearch, Title: "Albums"},
+	{ID: "tracks", ItemType: itemSearch, Title: "Tracks"},
+}
+
 // searchResponse represents the response from the search API.
 // It contains one page of the matches.
 //
@@ -37,7 +49,7 @@ func (s *server) search(ctx context.Context, creds credentials, id, term string,
 
 // searchList returns the first matches for the term, at most maxSearchResults.
 // Every page reads them again, so the total is the same for each page.
-// The category IDs are the mapped IDs that the service has in the Sonos developer portal.
+// The category IDs are the IDs in searchMenu.
 // A term that is empty or too long has no matches and makes no call:
 // a Subsonic server answers an empty query with its whole library.
 func (s *server) searchList(ctx context.Context, creds credentials, id, term string) (mediaList, error) {
