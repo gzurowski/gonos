@@ -1084,6 +1084,27 @@ func TestRootMenu(t *testing.T) {
 	}
 }
 
+func TestRootMenuEntries(t *testing.T) {
+	// Arrange: a server with no music
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1"}}`)
+	}))
+	defer srv.Close()
+	s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
+
+	for _, entry := range rootMenu {
+		t.Run(entry.ID, func(t *testing.T) {
+			// Act
+			_, err := s.getMetadata(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, entry.ID, 0, 100)
+
+			// Assert: getMetadata answers the ID of the entry
+			if err != nil {
+				t.Errorf("err = %v, want nil", err)
+			}
+		})
+	}
+}
+
 func TestRootMenuAlbumLists(t *testing.T) {
 	for _, entry := range rootMenu {
 		listType, ok := strings.CutPrefix(entry.ID, "albums:")

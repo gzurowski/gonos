@@ -126,6 +126,7 @@ var rootMenu = []mediaCollection{
 	{ID: "albums:frequent", ItemType: itemAlbumList, Title: "Most Played"},
 	{ID: "playlists", ItemType: itemContainer, Title: "Playlists"},
 	{ID: "genres", ItemType: itemContainer, Title: "Genres"},
+	{ID: "folders", ItemType: itemContainer, Title: "Folders"},
 }
 
 // albumListTypes are the list types of getAlbumList2 that gonos reads page by page.
