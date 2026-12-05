@@ -1,0 +1,58 @@
+package main
+
+import (
+	"log/slog"
+	"net/http"
+	"strconv"
+	"strings"
+)
+
+// maxArtSize is the largest size in the image replacement rule of the Sonos portal.
+const maxArtSize = 1500
+
+// handleArt answers GET and HEAD /art/{id}/size/{size}, the URL in albumArtURI.
+// It sends the cover image from Subsonic to the Sonos app.
+// The app sends the token in the header X-AuthToken, so the URL holds no credential.
+//
+// See: https://docs.sonos.com/docs/add-album-art
+func (s *server) handleArt(w http.ResponseWriter, r *http.Request) {
+	h := w.Header()
+	h.Set("Cache-Control", "private")
+	h.Set("Access-Control-Allow-Origin", "*")
+	h.Set("Cross-Origin-Resource-Policy", "cross-origin")
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
+
+	creds, err := s.authorize(r.Header.Get("X-AuthToken"))
+	if err != nil {
+		http.Error(w, http.StatusText(http.StatusUnauthorized), http.StatusUnauthorized)
+		return
+	}
+	size, ok := artSize(r.PathValue("size"))
+	if !ok {
+		http.Error(w, http.StatusText(http.StatusBadRequest), http.StatusBadRequest)
+		return
+	}
+
+	art, err := s.subsonic.coverArt(r.Context(), creds, r.PathValue("id"), size)
+	if err != nil {
+		slog.Warn("cover art failed", "err", err)
+		status := subsonicErrorStatus(err)
+		http.Error(w, http.StatusText(status), status)
+		return
+	}
+
+	h.Set("Content-Type", art.contentType)
+	h.Set("Content-Length", strconv.Itoa(len(art.data)))
+	w.Write(art.data)
+}
+
+// artSize returns the image size in the last segment of an art URL.
+// The Sonos app adds ".png" to the size, whatever the type of the image is.
+func artSize(segment string) (int, bool) {
+	size, err := strconv.Atoi(strings.TrimSuffix(segment, ".png"))
+	if err != nil || size < 1 || size > maxArtSize {
+		return 0, false
+	}
+	return size, true
+}
