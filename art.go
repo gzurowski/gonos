@@ -56,3 +56,16 @@ func artSize(segment string) (int, bool) {
 	}
 	return size, true
 }
+
+// handleArtPreflight answers OPTIONS /art/{id}/size/{size}.
+// A browser on play.sonos.com asks for permission before it sends the token headers.
+// The question has no token, and the answer is the same for every caller.
+//
+// See: https://developer.mozilla.org/en-US/docs/Glossary/Preflight_request
+func handleArtPreflight(w http.ResponseWriter, _ *http.Request) {
+	h := w.Header()
+	h.Set("Access-Control-Allow-Origin", "*")
+	h.Set("Access-Control-Allow-Headers", "X-AuthToken, X-AuthKey, X-HouseHoldId")
+	h.Set("Access-Control-Max-Age", "86400")
+	w.WriteHeader(http.StatusNoContent)
+}

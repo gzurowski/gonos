@@ -161,6 +161,28 @@ func TestHandleArtSubsonicError(t *testing.T) {
 	}
 }
 
+func TestHandleArtPreflight(t *testing.T) {
+	// Arrange: a server without a token sealer, because a preflight has no token
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodOptions, "/art/al-2/size/600.png", nil)
+
+	// Act
+	new(server).routes().ServeHTTP(rec, req)
+
+	// Assert
+	if rec.Code != http.StatusNoContent {
+		t.Errorf("status %d, want %d", rec.Code, http.StatusNoContent)
+	}
+	wantHeader := http.Header{
+		"Access-Control-Allow-Origin":  {"*"},
+		"Access-Control-Allow-Headers": {"X-AuthToken, X-AuthKey, X-HouseHoldId"},
+		"Access-Control-Max-Age":       {"86400"},
+	}
+	if got := rec.Result().Header; !reflect.DeepEqual(got, wantHeader) {
+		t.Errorf("header = %v, want %v", got, wantHeader)
+	}
+}
+
 func TestArtSize(t *testing.T) {
 	tests := []struct {
 		segment string

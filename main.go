@@ -139,6 +139,7 @@ func (s *server) routes() http.Handler {
 	mux.HandleFunc("POST /login", s.handleLogin)
 	mux.HandleFunc("GET /stream/{id}", s.handleStream)
 	mux.HandleFunc("GET /art/{id}/size/{size}", s.handleArt)
+	mux.HandleFunc("OPTIONS /art/{id}/size/{size}", handleArtPreflight)
 
 	return mux
 }
