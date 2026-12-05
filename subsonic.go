@@ -157,6 +157,17 @@ type subsonicResponse struct {
 			Artist []directory `json:"artist"`
 		} `json:"index"`
 	} `json:"indexes"`
+
+	// Directory is the result of getMusicDirectory: one directory with its content.
+	//
+	// See: https://opensubsonic.github.io/docs/responses/directory/
+	Directory struct {
+		Child []struct {
+			song
+			// IsDir marks a directory, which has its name in the title.
+			IsDir bool `json:"isDir"`
+		} `json:"child"`
+	} `json:"directory"`
 }
 
 // artist is an artist in the music library.
@@ -530,6 +541,27 @@ func (c *subsonicClient) musicFolderDirectories(ctx context.Context, creds crede
 		all = append(all, index.Artist...)
 	}
 	return all, nil
+}
+
+// directoryContent returns the directories and the songs in the directory with the given ID,
+// each list in the order of the server.
+//
+// See: https://opensubsonic.github.io/docs/endpoints/getmusicdirectory/
+func (c *subsonicClient) directoryContent(ctx context.Context, creds credentials, directoryID string) ([]directory, []song, error) {
+	resp, err := c.get(ctx, creds, "getMusicDirectory", url.Values{"id": {directoryID}})
+	if err != nil {
+		return nil, nil, err
+	}
+	var dirs []directory
+	var songs []song
+	for _, child := range resp.Directory.Child {
+		if child.IsDir {
+			dirs = append(dirs, directory{ID: child.ID, Name: child.Title})
+			continue
+		}
+		songs = append(songs, child.song)
+	}
+	return dirs, songs, nil
 }
 
 // streamStatuses are the HTTP statuses of a stream that a player can use.

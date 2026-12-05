@@ -989,6 +989,67 @@ func TestMusicFolderDirectories(t *testing.T) {
 	}
 }
 
+func TestDirectoryContent(t *testing.T) {
+	tests := []struct {
+		name      string
+		directory string // the result in the response
+		wantDirs  []directory
+		wantSongs []song
+	}{
+		{
+			// The entries are not sorted by kind: isDir decides, not the position.
+			"directories and songs",
+			`{"id":"al-3","name":"CARNÚN","child":[` +
+				`{"id":"al-5","title":"First Album","isDir":true,"artist":"","parent":"al-3","mediaType":"album"},` +
+				`{"id":"tr-2","title":"Second Song","isDir":false,"album":"CARNÚN","albumId":"al-3","artist":"CARNÚN","artistId":"ar-1",` +
+				`"track":2,"duration":215,"contentType":"audio/flac","starred":"2026-12-01T10:00:00Z","parent":"al-3","mediaType":"song"},` +
+				`{"id":"al-6","title":"Live","isDir":true,"artist":"","parent":"al-3","mediaType":"album"},` +
+				`{"id":"tr-7","title":"other.mp3","isDir":false}]}`,
+			[]directory{{ID: "al-5", Name: "First Album"}, {ID: "al-6", Name: "Live"}},
+			[]song{
+				{
+					ID: "tr-2", Title: "Second Song", Artist: "CARNÚN", Album: "CARNÚN", ArtistID: "ar-1", AlbumID: "al-3",
+					Track: 2, Duration: 215, ContentType: "audio/flac", Starred: "2026-12-01T10:00:00Z",
+				},
+				{ID: "tr-7", Title: "other.mp3"},
+			},
+		},
+		{"empty directory", `{"id":"al-3","name":"CARNÚN"}`, nil, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			var got *url.URL
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				got = r.URL
+				io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","directory":`+tt.directory+`}}`)
+			}))
+			defer srv.Close()
+			c := newTestSubsonicClient(t, srv.URL)
+
+			// Act
+			dirs, songs, err := c.directoryContent(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "al-3")
+
+			// Assert
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := "/rest/getMusicDirectory"; got.Path != want {
+				t.Errorf("path = %q, want %q", got.Path, want)
+			}
+			if id := got.Query().Get("id"); id != "al-3" {
+				t.Errorf("id = %q, want %q", id, "al-3")
+			}
+			if !slices.Equal(dirs, tt.wantDirs) {
+				t.Errorf("directories = %v, want %v", dirs, tt.wantDirs)
+			}
+			if !slices.Equal(songs, tt.wantSongs) {
+				t.Errorf("songs = %+v, want %+v", songs, tt.wantSongs)
+			}
+		})
+	}
+}
+
 func TestStream(t *testing.T) {
 	tests := []struct {
 		name      string
