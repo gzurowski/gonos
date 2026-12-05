@@ -62,10 +62,10 @@ func (s *server) searchList(ctx context.Context, creds credentials, id, term str
 		return mediaList{Collections: artistItems(artists)}, err
 	case "albums":
 		albums, err := s.subsonic.searchAlbums(ctx, creds, term, maxSearchResults)
-		return mediaList{Collections: albumItems(albums)}, err
+		return mediaList{Collections: s.albumItems(albums)}, err
 	case "tracks":
 		songs, err := s.subsonic.searchSongs(ctx, creds, term, maxSearchResults)
-		return mediaList{Metadata: trackItems(songs)}, err
+		return mediaList{Metadata: s.trackItems(songs)}, err
 	}
 	return mediaList{}, smapi.ErrItemNotFound
 }
