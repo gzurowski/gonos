@@ -10,12 +10,12 @@ import (
 	"testing"
 )
 
-// newTestLogger returns a logger that writes debug lines without the time to buf.
+// newTestLogger returns a logger that writes debug lines without the time and the duration to buf.
 func newTestLogger(buf *bytes.Buffer) *slog.Logger {
 	return slog.New(slog.NewTextHandler(buf, &slog.HandlerOptions{
 		Level: slog.LevelDebug,
 		ReplaceAttr: func(groups []string, a slog.Attr) slog.Attr {
-			if a.Key == slog.TimeKey && len(groups) == 0 {
+			if (a.Key == slog.TimeKey || a.Key == "duration") && len(groups) == 0 {
 				return slog.Attr{}
 			}
 			return a

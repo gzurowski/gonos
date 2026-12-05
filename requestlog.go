@@ -5,6 +5,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"time"
 )
 
 // maxLogValue is the most bytes logged of a value that the caller chose.
@@ -15,6 +16,7 @@ const maxLogValue = 256
 // Handlers add to the line with addToRequestLine.
 func logRequests(logger *slog.Logger, h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
 		sw := &statusWriter{ResponseWriter: w}
 		line := new(requestLine)
 		h.ServeHTTP(sw, r.WithContext(context.WithValue(r.Context(), requestLineKey{}, line)))
@@ -22,6 +24,7 @@ func logRequests(logger *slog.Logger, h http.Handler) http.Handler {
 			slog.String("method", clip(r.Method)),
 			slog.String("path", clip(r.URL.Path)),
 			slog.Int("status", cmp.Or(sw.status, http.StatusOK)),
+			slog.Duration("duration", time.Since(start).Round(time.Microsecond)),
 			slog.String("remote", r.RemoteAddr),
 			slog.String("forwarded_for", clip(r.Header.Get("X-Forwarded-For"))),
 			slog.String("user_agent", clip(r.Header.Get("User-Agent"))),
