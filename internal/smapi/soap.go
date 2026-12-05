@@ -33,6 +33,7 @@ type Request struct {
 	XMLName  xml.Name
 	LinkCode string `xml:"linkCode"`
 	ID       string `xml:"id"`
+	Term     string `xml:"term"`
 	Index    int    `xml:"index"`
 	Count    int    `xml:"count"`
 }

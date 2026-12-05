@@ -287,11 +287,16 @@ func (s *server) artistList(ctx context.Context, creds credentials) (mediaList, 
 	if err != nil {
 		return mediaList{}, err
 	}
+	return mediaList{Collections: artistItems(artists)}, nil
+}
+
+// artistItems returns one item for each artist.
+func artistItems(artists []artist) []mediaCollection {
 	items := make([]mediaCollection, len(artists))
 	for i, a := range artists {
 		items[i] = artistItem(a)
 	}
-	return mediaList{Collections: items}, nil
+	return items
 }
 
 // artistItem returns the item for an artist.
