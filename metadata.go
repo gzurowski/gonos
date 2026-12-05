@@ -459,10 +459,14 @@ func (s *server) playlistTrackList(ctx context.Context, creds credentials, playl
 
 // musicFolderList returns the music folders, in the order of the server.
 // Each one opens with the ID "musicFolder:" + its number.
+// A single music folder gives the user no choice, so the list is its directories.
 func (s *server) musicFolderList(ctx context.Context, creds credentials) (mediaList, error) {
 	folders, err := s.subsonic.musicFolders(ctx, creds)
 	if err != nil {
 		return mediaList{}, err
+	}
+	if len(folders) == 1 {
+		return s.musicFolderDirectoryList(ctx, creds, folders[0].ID)
 	}
 	items := make([]mediaCollection, len(folders))
 	for i, f := range folders {

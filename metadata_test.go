@@ -653,6 +653,65 @@ func TestGetMetadataMusicFolders(t *testing.T) {
 	}
 }
 
+func TestGetMetadataSingleMusicFolder(t *testing.T) {
+	// Arrange: a server with one music folder
+	var gotID string
+	mux := http.NewServeMux()
+	mux.HandleFunc("/rest/getMusicFolders", func(w http.ResponseWriter, _ *http.Request) {
+		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","musicFolders":{"musicFolder":[{"id":1,"name":"Music"}]}}}`)
+	})
+	mux.HandleFunc("/rest/getIndexes", func(w http.ResponseWriter, r *http.Request) {
+		gotID = r.URL.Query().Get("musicFolderId")
+		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","indexes":{"index":[`+
+			`{"name":"C","artist":[{"id":"al-3","name":"CARNÚN"}]}]}}}`)
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
+
+	// Act
+	resp, err := s.getMetadata(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "folders", 0, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := xml.Marshal(resp)
+
+	// Assert: the list is the directories of the music folder, not the music folder
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gotID != "1" {
+		t.Errorf("music folder ID = %q, want %q", gotID, "1")
+	}
+	want := `<getMetadataResponse xmlns="http://www.sonos.com/Services/1.1"><getMetadataResult>` +
+		`<index>0</index><count>1</count><total>1</total>` +
+		`<mediaCollection><id>directory:al-3</id><itemType>container</itemType><title>CARNÚN</title></mediaCollection>` +
+		`</getMetadataResult></getMetadataResponse>`
+	if string(got) != want {
+		t.Errorf("response = %s, want %s", got, want)
+	}
+}
+
+func TestGetMetadataNoMusicFolders(t *testing.T) {
+	// Arrange
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","musicFolders":{}}}`)
+	}))
+	defer srv.Close()
+	s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
+
+	// Act
+	resp, err := s.getMetadata(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "folders", 0, 100)
+
+	// Assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.Result.Total != 0 {
+		t.Errorf("total = %d, want 0", resp.Result.Total)
+	}
+}
+
 func TestGetMetadataMusicFolderDirectories(t *testing.T) {
 	// Arrange: two music folders, and the list of music folders that Sonos gets
 	var gotID string
