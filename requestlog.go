@@ -24,7 +24,7 @@ func logRequests(logger *slog.Logger, h http.Handler) http.Handler {
 			slog.String("method", clip(r.Method)),
 			slog.String("path", clip(r.URL.Path)),
 			slog.Int("status", cmp.Or(sw.status, http.StatusOK)),
-			slog.Duration("duration", time.Since(start)),
+			slog.Duration("duration", time.Since(start).Round(time.Microsecond)),
 			slog.String("remote", r.RemoteAddr),
 			slog.String("forwarded_for", clip(r.Header.Get("X-Forwarded-For"))),
 			slog.String("user_agent", clip(r.Header.Get("User-Agent"))),
