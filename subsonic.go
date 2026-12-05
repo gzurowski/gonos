@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -30,6 +31,9 @@ const (
 
 	// subsonicMaxResponseSize is the maximum size of an API response.
 	subsonicMaxResponseSize = 32 << 20 // 32 MiB
+
+	// subsonicMaxCoverArtSize is the maximum size of a cover image.
+	subsonicMaxCoverArtSize = 8 << 20 // 8 MiB
 )
 
 // credentials is a Subsonic login without the password.
@@ -256,6 +260,13 @@ type musicFolder struct {
 type directory struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
+}
+
+// coverArt is a cover image.
+type coverArt struct {
+	// contentType is the MIME type of the image, without any parameters.
+	contentType string
+	data        []byte
 }
 
 // subsonicError is an error reported by the Subsonic server.
@@ -617,6 +628,58 @@ func (c *subsonicClient) stream(ctx context.Context, creds credentials, songID, 
 func isJSON(h http.Header) bool {
 	mediaType, _, _ := mime.ParseMediaType(h.Get("Content-Type"))
 	return mediaType == "application/json"
+}
+
+// coverArt gets the cover image with the given ID.
+// The server scales the image to size pixels.
+//
+// See: https://opensubsonic.github.io/docs/endpoints/getcoverart/
+func (c *subsonicClient) coverArt(ctx context.Context, creds credentials, coverArtID string, size int) (coverArt, error) {
+	art, err := c.fetchCoverArt(ctx, creds, coverArtID, size)
+	if err != nil {
+		return coverArt{}, fmt.Errorf("subsonic getCoverArt: %w", err)
+	}
+	return art, nil
+}
+
+func (c *subsonicClient) fetchCoverArt(ctx context.Context, creds credentials, coverArtID string, size int) (coverArt, error) {
+	// The time limit includes the read of the image.
+	ctx, cancel := context.WithTimeout(ctx, subsonicTimeout)
+	defer cancel()
+
+	params := url.Values{"id": {coverArtID}, "size": {strconv.Itoa(size)}}
+	req, err := c.newRequest(ctx, creds, "getCoverArt", params)
+	if err != nil {
+		return coverArt{}, err
+	}
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return coverArt{}, withoutURL(err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return coverArt{}, fmt.Errorf("HTTP status %s", resp.Status)
+	}
+	// Servers report an error with status 200 and a JSON document in place of the image.
+	if isJSON(resp.Header) {
+		if _, err := decodeResponse(resp.Body); err != nil {
+			return coverArt{}, err
+		}
+		return coverArt{}, errors.New("JSON document in place of an image")
+	}
+	mediaType, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type"))
+	if !strings.HasPrefix(mediaType, "image/") {
+		return coverArt{}, fmt.Errorf("content type %q, want an image", mediaType)
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, subsonicMaxCoverArtSize+1))
+	if err != nil {
+		return coverArt{}, err
+	}
+	if len(data) > subsonicMaxCoverArtSize {
+		return coverArt{}, fmt.Errorf("image exceeds %d bytes", subsonicMaxCoverArtSize)
+	}
+	return coverArt{contentType: mediaType, data: data}, nil
 }
 
 // nowPlaying tells the server that the user plays the song with the given ID.
