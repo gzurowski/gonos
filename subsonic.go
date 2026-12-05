@@ -187,6 +187,8 @@ type album struct {
 	// Artist and ArtistID are empty when the server knows no artist of the album.
 	Artist   string `json:"artist"`
 	ArtistID string `json:"artistId"`
+	// CoverArt is the ID of the cover image.
+	CoverArt string `json:"coverArt"`
 }
 
 // song is a song in the music library.
@@ -210,6 +212,9 @@ type song struct {
 	// Starred is the date when the user gave the song a star.
 	// It is empty for a song without a star.
 	Starred string `json:"starred"`
+	// CoverArt is the ID of the cover image, which can differ from the cover of the album.
+	// It is empty for a song without a cover.
+	CoverArt string `json:"coverArt"`
 }
 
 // genre is a genre in the music library. It has no ID: its name identifies it.

@@ -244,7 +244,7 @@ func TestArtistAlbums(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		got = r.URL
 		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","artist":{"id":"16","name":"CARNÚN","albumCount":2,"album":[`+
-			`{"id":"al-2","name":"Second Album","artist":"CARNÚN","artistId":"16","year":2012},{"id":"al-1","name":"First Album"}]}}}`)
+			`{"id":"al-2","name":"Second Album","artist":"CARNÚN","artistId":"16","coverArt":"al-2","year":2012},{"id":"al-1","name":"First Album"}]}}}`)
 	}))
 	defer srv.Close()
 	c := newTestSubsonicClient(t, srv.URL)
@@ -267,7 +267,7 @@ func TestArtistAlbums(t *testing.T) {
 		t.Errorf("u = %q, want only %q", query["u"], "bob")
 	}
 	want := []album{
-		{ID: "al-2", Name: "Second Album", Artist: "CARNÚN", ArtistID: "16"},
+		{ID: "al-2", Name: "Second Album", Artist: "CARNÚN", ArtistID: "16", CoverArt: "al-2"},
 		{ID: "al-1", Name: "First Album"},
 	}
 	if !slices.Equal(albums, want) {
@@ -367,7 +367,7 @@ func TestSong(t *testing.T) {
 		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","song":`+
 			`{"id":"tr-2","title":"Second Song","isDir":false,"album":"First Album","albumId":"al-1","artist":"CARNÚN","artistId":"ar-1",`+
 			`"track":2,"duration":215,"suffix":"flac","contentType":"audio/flac","transcodedSuffix":"mp3","transcodedContentType":"audio/mpeg",`+
-			`"starred":"2026-11-30T19:05:11Z"}}}`)
+			`"starred":"2026-11-30T19:05:11Z","coverArt":"tr-2"}}}`)
 	}))
 	defer srv.Close()
 	c := newTestSubsonicClient(t, srv.URL)
@@ -388,6 +388,7 @@ func TestSong(t *testing.T) {
 	want := song{
 		ID: "tr-2", Title: "Second Song", Artist: "CARNÚN", Album: "First Album", ArtistID: "ar-1", AlbumID: "al-1",
 		Track: 2, Duration: 215, ContentType: "audio/flac", TranscodedContentType: "audio/mpeg", Starred: "2026-11-30T19:05:11Z",
+		CoverArt: "tr-2",
 	}
 	if sg != want {
 		t.Errorf("song = %+v, want %+v", sg, want)
