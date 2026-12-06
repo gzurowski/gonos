@@ -963,7 +963,7 @@ func TestGetExtendedMetadata(t *testing.T) {
 			result: `"album":{"id":"al-3","name":"Third Album","coverArt":"cover-3","song":[{"id":"tr-5","title":"Fifth Song"}]}`,
 			wantID: "al-3",
 			want: `<mediaCollection><id>album:al-3</id><itemType>album</itemType><title>Third Album</title><canPlay>true</canPlay>` +
-				`<albumArtURI requiresAuthentication="true">https://gonos.example.com/art/cover-3/size/180</albumArtURI></mediaCollection>`,
+				`<albumArtURI>https://gonos.example.com/art/sealed(bob,abc,def,cover-3)/size/180</albumArtURI></mediaCollection>`,
 		},
 		{
 			name: "track with a cover",
@@ -973,7 +973,7 @@ func TestGetExtendedMetadata(t *testing.T) {
 			wantID: "tr-5",
 			want: `<mediaMetadata><id>track:tr-5</id><itemType>track</itemType><title>Fifth Song</title><mimeType>audio/mpeg</mimeType>` +
 				`<trackMetadata><albumId>album:al-3</albumId><album>Third Album</album><duration>200</duration>` +
-				`<albumArtURI requiresAuthentication="true">https://gonos.example.com/art/cover-5/size/180</albumArtURI>` +
+				`<albumArtURI>https://gonos.example.com/art/sealed(bob,abc,def,cover-5)/size/180</albumArtURI>` +
 				`<trackNumber>1</trackNumber></trackMetadata>` +
 				`<dynamic><property><name>rating</name><value>100</value></property></dynamic></mediaMetadata>`,
 		},
@@ -989,6 +989,7 @@ func TestGetExtendedMetadata(t *testing.T) {
 			defer srv.Close()
 			s := newTestServer(t, "https://gonos.example.com")
 			s.subsonic = newTestSubsonicClient(t, srv.URL)
+			s.art = newTestArtSealer(t, 1)
 
 			// Act
 			resp, err := s.getExtendedMetadata(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, tt.id)
@@ -1009,7 +1010,7 @@ func TestGetExtendedMetadata(t *testing.T) {
 			}
 			want := `<getExtendedMetadataResponse xmlns="http://www.sonos.com/Services/1.1"><getExtendedMetadataResult>` +
 				tt.want + `</getExtendedMetadataResult></getExtendedMetadataResponse>`
-			if string(got) != want {
+			if got := openSealedCovers(t, s.art, string(got)); got != want {
 				t.Errorf("response = %s, want %s", got, want)
 			}
 		})
@@ -1082,7 +1083,7 @@ func TestTrackItemMimeType(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
-			got := new(server).trackItem(tt.song).MimeType
+			got := new(server).trackItem(credentials{}, tt.song).MimeType
 
 			// Assert
 			if got != tt.want {

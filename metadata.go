@@ -73,8 +73,10 @@ type mediaCollection struct {
 	// CanPlay lets the user play the collection as a whole (optional).
 	// Sonos then asks for all tracks below the collection, so Gonos sets it only for a collection that opens tracks.
 	CanPlay bool `xml:"canPlay,omitempty"`
-	// AlbumArtURI is the cover image (optional).
-	AlbumArtURI *albumArtURI `xml:"albumArtURI"`
+	// AlbumArtURI is the URL of the cover image (optional).
+	//
+	// See: https://docs.sonos.com/docs/add-album-art
+	AlbumArtURI string `xml:"albumArtURI,omitempty"`
 }
 
 // mediaMetadata is an item that the user can play, such as a track.
@@ -109,18 +111,9 @@ type trackMetadata struct {
 	AlbumID  string `xml:"albumId,omitempty"`
 	Album    string `xml:"album,omitempty"`
 	// Duration is the length of the track in seconds.
-	Duration    int          `xml:"duration,omitempty"`
-	AlbumArtURI *albumArtURI `xml:"albumArtURI"`
-	TrackNumber int          `xml:"trackNumber,omitempty"`
-}
-
-// albumArtURI is the URL of a cover image.
-//
-// See: https://docs.sonos.com/docs/add-album-art
-type albumArtURI struct {
-	URL string `xml:",chardata"`
-	// RequiresAuthentication makes the Sonos app send the user token.
-	RequiresAuthentication bool `xml:"requiresAuthentication,attr"`
+	Duration    int    `xml:"duration,omitempty"`
+	AlbumArtURI string `xml:"albumArtURI,omitempty"`
+	TrackNumber int    `xml:"trackNumber,omitempty"`
 }
 
 // rootMenu is the list that Sonos shows when the user opens gonos.
@@ -244,7 +237,7 @@ func (s *server) extendedAlbum(ctx context.Context, creds credentials, albumID s
 	if err != nil {
 		return extendedMetadata{}, subsonicFault(err)
 	}
-	return extendedMetadata{Collection: new(s.albumItem(a))}, nil
+	return extendedMetadata{Collection: new(s.albumItem(creds, a))}, nil
 }
 
 // track returns the item of the track with the given ID, read from Subsonic as the user in creds.
@@ -258,7 +251,7 @@ func (s *server) track(ctx context.Context, creds credentials, id string) (media
 	if err != nil {
 		return mediaMetadata{}, subsonicFault(err)
 	}
-	return s.trackItem(sg), nil
+	return s.trackItem(creds, sg), nil
 }
 
 // listPage returns the page of the list with the given ID that a request asks for.
@@ -346,7 +339,7 @@ func (s *server) artistAlbumList(ctx context.Context, creds credentials, artistI
 	if err != nil {
 		return mediaList{}, err
 	}
-	return mediaList{Collections: s.albumItems(albums)}, nil
+	return mediaList{Collections: s.albumItems(creds, albums)}, nil
 }
 
 // randomAlbumList returns at most maxPageSize random albums.
@@ -356,7 +349,7 @@ func (s *server) randomAlbumList(ctx context.Context, creds credentials) (mediaL
 	if err != nil {
 		return mediaList{}, err
 	}
-	return mediaList{Collections: s.albumItems(albums)}, nil
+	return mediaList{Collections: s.albumItems(creds, albums)}, nil
 }
 
 // albumListPage returns one page of the given album list.
@@ -385,21 +378,22 @@ func (s *server) albumListPage(ctx context.Context, creds credentials, list albu
 	if err != nil {
 		return mediaList{}, err
 	}
-	return mediaList{Index: index, Count: len(albums), Total: total, Collections: s.albumItems(albums)}, nil
+	return mediaList{Index: index, Count: len(albums), Total: total, Collections: s.albumItems(creds, albums)}, nil
 }
 
 // albumItems returns one item for each album.
-func (s *server) albumItems(albums []album) []mediaCollection {
+func (s *server) albumItems(creds credentials, albums []album) []mediaCollection {
 	items := make([]mediaCollection, len(albums))
 	for i, a := range albums {
-		items[i] = s.albumItem(a)
+		items[i] = s.albumItem(creds, a)
 	}
 	return items
 }
 
 // albumItem returns the item for an album.
 // It opens with the ID "album:" + the Subsonic ID of the album.
-func (s *server) albumItem(a album) mediaCollection {
+// The cover URL is for the user in creds.
+func (s *server) albumItem(creds credentials, a album) mediaCollection {
 	return mediaCollection{
 		ID:          "album:" + a.ID,
 		ItemType:    itemAlbum,
@@ -407,7 +401,7 @@ func (s *server) albumItem(a album) mediaCollection {
 		Artist:      a.Artist,
 		ArtistID:    prefixedID("artist:", a.ArtistID),
 		CanPlay:     true,
-		AlbumArtURI: s.artURI(a.CoverArt),
+		AlbumArtURI: s.artURI(creds, a.CoverArt),
 	}
 }
 
@@ -439,7 +433,7 @@ func (s *server) albumTrackList(ctx context.Context, creds credentials, albumID 
 	if err != nil {
 		return mediaList{}, err
 	}
-	return mediaList{Metadata: s.trackItems(songs)}, nil
+	return mediaList{Metadata: s.trackItems(creds, songs)}, nil
 }
 
 // playlistList returns the playlists that the user can play, in the order of the server.
@@ -468,7 +462,7 @@ func (s *server) playlistTrackList(ctx context.Context, creds credentials, playl
 	if err != nil {
 		return mediaList{}, err
 	}
-	return mediaList{Metadata: s.trackItems(songs)}, nil
+	return mediaList{Metadata: s.trackItems(creds, songs)}, nil
 }
 
 // musicFolderList returns the music folders, in the order of the server.
@@ -517,7 +511,7 @@ func (s *server) directoryList(ctx context.Context, creds credentials, directory
 	if err != nil {
 		return mediaList{}, err
 	}
-	return mediaList{Collections: directoryItems(dirs), Metadata: s.trackItems(songs)}, nil
+	return mediaList{Collections: directoryItems(dirs), Metadata: s.trackItems(creds, songs)}, nil
 }
 
 // directoryItems returns one item for each directory.
@@ -536,17 +530,18 @@ func directoryItem(d directory) mediaCollection {
 }
 
 // trackItems returns one item for each song.
-func (s *server) trackItems(songs []song) []mediaMetadata {
+func (s *server) trackItems(creds credentials, songs []song) []mediaMetadata {
 	items := make([]mediaMetadata, len(songs))
 	for i, sg := range songs {
-		items[i] = s.trackItem(sg)
+		items[i] = s.trackItem(creds, sg)
 	}
 	return items
 }
 
 // trackItem returns the item for a song.
 // It has the ID "track:" + the Subsonic ID of the song.
-func (s *server) trackItem(sg song) mediaMetadata {
+// The cover URL is for the user in creds.
+func (s *server) trackItem(creds credentials, sg song) mediaMetadata {
 	return mediaMetadata{
 		ID:       "track:" + sg.ID,
 		ItemType: itemTrack,
@@ -558,7 +553,7 @@ func (s *server) trackItem(sg song) mediaMetadata {
 			AlbumID:     prefixedID("album:", sg.AlbumID),
 			Album:       sg.Album,
 			Duration:    sg.Duration,
-			AlbumArtURI: s.artURI(sg.CoverArt),
+			AlbumArtURI: s.artURI(creds, sg.CoverArt),
 			TrackNumber: sg.Track,
 		},
 		Properties: []property{{Name: ratingProperty, Value: strconv.Itoa(rating(sg))}},
