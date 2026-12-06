@@ -3,7 +3,6 @@ package main
 import (
 	"log/slog"
 	"net/http"
-	"net/url"
 	"strconv"
 	"strings"
 )
@@ -15,16 +14,20 @@ const maxArtSize = 1500
 // The image replacement rule changes it to the size that a screen needs.
 const defaultArtSize = 180
 
-// artURI returns the albumArtURI for the cover image with the given ID, and nil without an ID.
-// The URL holds no credential: the flag makes the Sonos app send the token in a header.
+// artURI returns the URL of the cover image with the given ID, and "" without an ID.
+// The Sonos app sends no credential for a cover, so the URL holds a sealed cover: creds and the ID, encrypted.
 // The URL starts with the configured public URL, never with a value from a request.
-func (s *server) artURI(coverArtID string) *albumArtURI {
+func (s *server) artURI(creds credentials, coverArtID string) string {
 	if coverArtID == "" {
-		return nil
+		return ""
 	}
-	// The ID is escaped, so that it stays one element of the path.
-	artURL := s.url.JoinPath("art", url.PathEscape(coverArtID), "size", strconv.Itoa(defaultArtSize))
-	return &albumArtURI{URL: artURL.String(), RequiresAuthentication: true}
+	sealedCover, err := s.art.seal(creds, coverArtID)
+	if err != nil {
+		// A cover is optional, so the item goes out without one.
+		slog.Warn("seal cover failed", "err", err)
+		return ""
+	}
+	return s.url.JoinPath("art", sealedCover, "size", strconv.Itoa(defaultArtSize)).String()
 }
 
 // handleArt answers GET and HEAD /art/{cover}/size/{size}, the URL in albumArtURI.

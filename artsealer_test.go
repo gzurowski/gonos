@@ -2,6 +2,9 @@ package main
 
 import (
 	"bytes"
+	"fmt"
+	"regexp"
+	"strings"
 	"testing"
 )
 
@@ -18,6 +21,23 @@ func newTestArtSealer(t *testing.T, b byte) *artSealer {
 		t.Fatal(err)
 	}
 	return as
+}
+
+// sealedCoverInURL matches the sealed cover in a cover URL.
+var sealedCoverInURL = regexp.MustCompile(`/art/[A-Za-z0-9_-]+/size/`)
+
+// openSealedCovers returns s with the content in place of each sealed cover in a cover URL.
+// A sealed cover differs in each run, so tests compare the content.
+func openSealedCovers(t *testing.T, as *artSealer, s string) string {
+	t.Helper()
+	return sealedCoverInURL.ReplaceAllStringFunc(s, func(match string) string {
+		sealedCover := strings.TrimSuffix(strings.TrimPrefix(match, "/art/"), "/size/")
+		creds, coverArtID, err := as.open(sealedCover)
+		if err != nil {
+			t.Fatalf("open sealed cover: %v", err)
+		}
+		return fmt.Sprintf("/art/sealed(%s,%s,%s,%s)/size/", creds.user, creds.hash, creds.salt, coverArtID)
+	})
 }
 
 func TestArtSealOpen(t *testing.T) {
