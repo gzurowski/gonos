@@ -41,12 +41,10 @@ func TestHandleArt(t *testing.T) {
 	tests := []struct {
 		name     string
 		target   string
-		wantID   string // the cover that Subsonic is asked for
-		wantSize string
+		wantSize string // that Subsonic is asked for
 	}{
-		{"size alone", "/art/al-2/size/180", "al-2", "180"},
-		{"size with .png", "/art/al-2/size/600.png", "al-2", "600"},
-		{"ID that the URL escapes", "/art/a%2Fb/size/180", "a/b", "180"},
+		{"size alone", "/art/" + storedSealedCover + "/size/180", "180"},
+		{"size with .png", "/art/" + storedSealedCover + "/size/600.png", "600"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -58,17 +56,16 @@ func TestHandleArt(t *testing.T) {
 				io.WriteString(w, "image")
 			}))
 			defer srv.Close()
-			s := &server{subsonic: newTestSubsonicClient(t, srv.URL), tokens: newTestTokenSealer(t, 1)}
+			s := &server{subsonic: newTestSubsonicClient(t, srv.URL), art: newTestArtSealer(t, 1)}
 			rec := httptest.NewRecorder()
 			req := httptest.NewRequest(http.MethodGet, tt.target, nil)
-			req.Header.Set("X-AuthToken", storedToken)
 
 			// Act
 			s.routes().ServeHTTP(rec, req)
 
-			// Assert: Subsonic is asked as the user in the token
-			if got := gotQuery.Get("id"); got != tt.wantID {
-				t.Errorf("Subsonic asked for the cover %q, want %q", got, tt.wantID)
+			// Assert: Subsonic is asked for the cover in the sealed cover, as the user in it
+			if got, want := gotQuery.Get("id"), "al-2"; got != want {
+				t.Errorf("Subsonic asked for the cover %q, want %q", got, want)
 			}
 			if got := gotQuery.Get("size"); got != tt.wantSize {
 				t.Errorf("Subsonic asked for the size %q, want %q", got, tt.wantSize)
@@ -99,30 +96,27 @@ func TestHandleArt(t *testing.T) {
 	}
 }
 
-func TestHandleArtRejectsToken(t *testing.T) {
+func TestHandleArtRejectsSealedCover(t *testing.T) {
 	tests := []struct {
 		name  string
-		token string
+		cover string // the element of the URL after /art/
 	}{
-		{"no token", ""},
-		{"bad token", "not-a-token"},
+		{"a cover art ID", "al-2"},
+		{"a token", storedToken},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange: a server without a Subsonic client, so that a call to Subsonic fails the test
-			s := &server{tokens: newTestTokenSealer(t, 1)}
+			s := &server{art: newTestArtSealer(t, 1)}
 			rec := httptest.NewRecorder()
-			req := httptest.NewRequest(http.MethodGet, "/art/al-2/size/180", nil)
-			if tt.token != "" {
-				req.Header.Set("X-AuthToken", tt.token)
-			}
+			req := httptest.NewRequest(http.MethodGet, "/art/"+tt.cover+"/size/180", nil)
 
 			// Act
 			s.routes().ServeHTTP(rec, req)
 
 			// Assert
-			if rec.Code != http.StatusUnauthorized {
-				t.Errorf("status %d, want %d", rec.Code, http.StatusUnauthorized)
+			if rec.Code != http.StatusNotFound {
+				t.Errorf("status %d, want %d", rec.Code, http.StatusNotFound)
 			}
 			// Assert: an error has the headers for caches and for play.sonos.com too
 			if got, want := rec.Header().Get("Cache-Control"), "private"; got != want {
@@ -137,10 +131,9 @@ func TestHandleArtRejectsToken(t *testing.T) {
 
 func TestHandleArtRejectsSize(t *testing.T) {
 	// Arrange: a server without a Subsonic client, so that a call to Subsonic fails the test
-	s := &server{tokens: newTestTokenSealer(t, 1)}
+	s := &server{art: newTestArtSealer(t, 1)}
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodGet, "/art/al-2/size/0", nil)
-	req.Header.Set("X-AuthToken", storedToken)
+	req := httptest.NewRequest(http.MethodGet, "/art/"+storedSealedCover+"/size/0", nil)
 
 	// Act
 	s.routes().ServeHTTP(rec, req)
@@ -170,10 +163,9 @@ func TestHandleArtSubsonicError(t *testing.T) {
 				io.WriteString(w, tt.body)
 			}))
 			defer srv.Close()
-			s := &server{subsonic: newTestSubsonicClient(t, srv.URL), tokens: newTestTokenSealer(t, 1)}
+			s := &server{subsonic: newTestSubsonicClient(t, srv.URL), art: newTestArtSealer(t, 1)}
 			rec := httptest.NewRecorder()
-			req := httptest.NewRequest(http.MethodGet, "/art/al-2/size/180", nil)
-			req.Header.Set("X-AuthToken", storedToken)
+			req := httptest.NewRequest(http.MethodGet, "/art/"+storedSealedCover+"/size/180", nil)
 
 			// Act
 			s.routes().ServeHTTP(rec, req)
@@ -186,28 +178,6 @@ func TestHandleArtSubsonicError(t *testing.T) {
 				t.Errorf("body = %q, want %q", got, want)
 			}
 		})
-	}
-}
-
-func TestHandleArtPreflight(t *testing.T) {
-	// Arrange: a server without a token sealer, because a preflight has no token
-	rec := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodOptions, "/art/al-2/size/600.png", nil)
-
-	// Act
-	new(server).routes().ServeHTTP(rec, req)
-
-	// Assert
-	if rec.Code != http.StatusNoContent {
-		t.Errorf("status %d, want %d", rec.Code, http.StatusNoContent)
-	}
-	wantHeader := http.Header{
-		"Access-Control-Allow-Origin":  {"*"},
-		"Access-Control-Allow-Headers": {"X-AuthToken, X-AuthKey, X-HouseHoldId"},
-		"Access-Control-Max-Age":       {"86400"},
-	}
-	if got := rec.Result().Header; !reflect.DeepEqual(got, wantHeader) {
-		t.Errorf("header = %v, want %v", got, wantHeader)
 	}
 }
 

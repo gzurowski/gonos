@@ -25,6 +25,7 @@ type server struct {
 	url       *url.URL
 	subsonic  *subsonicClient
 	tokens    *tokenSealer
+	art       *artSealer
 	linkCodes linkCodes
 }
 
@@ -34,11 +35,16 @@ func newServer(cfg config) (*server, error) {
 	if err != nil {
 		return nil, fmt.Errorf("create token sealer: %w", err)
 	}
+	art, err := newArtSealer(cfg.secret)
+	if err != nil {
+		return nil, fmt.Errorf("create art sealer: %w", err)
+	}
 	return &server{
 		started:  time.Now(),
 		url:      cfg.url,
 		subsonic: newSubsonicClient(cfg.subsonicURL),
 		tokens:   tokens,
+		art:      art,
 	}, nil
 }
 
@@ -138,8 +144,7 @@ func (s *server) routes() http.Handler {
 	mux.HandleFunc("GET /login", s.handleLoginPage)
 	mux.HandleFunc("POST /login", s.handleLogin)
 	mux.HandleFunc("GET /stream/{id}", s.handleStream)
-	mux.HandleFunc("GET /art/{id}/size/{size}", s.handleArt)
-	mux.HandleFunc("OPTIONS /art/{id}/size/{size}", handleArtPreflight)
+	mux.HandleFunc("GET /art/{cover}/size/{size}", s.handleArt)
 
 	return mux
 }

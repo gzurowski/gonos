@@ -27,9 +27,9 @@ func (s *server) artURI(coverArtID string) *albumArtURI {
 	return &albumArtURI{URL: artURL.String(), RequiresAuthentication: true}
 }
 
-// handleArt answers GET and HEAD /art/{id}/size/{size}, the URL in albumArtURI.
+// handleArt answers GET and HEAD /art/{cover}/size/{size}, the URL in albumArtURI.
 // It sends the cover image from Subsonic to the Sonos app.
-// The app sends the token in the header X-AuthToken, so the URL holds no credential.
+// The app sends no credential, so the sealed cover in the URL holds the login and the cover art ID.
 //
 // See: https://docs.sonos.com/docs/add-album-art
 func (s *server) handleArt(w http.ResponseWriter, r *http.Request) {
@@ -40,9 +40,10 @@ func (s *server) handleArt(w http.ResponseWriter, r *http.Request) {
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
 
-	creds, err := s.authorize(r.Header.Get("X-AuthToken"))
+	creds, coverArtID, err := s.art.open(r.PathValue("cover"))
 	if err != nil {
-		http.Error(w, http.StatusText(http.StatusUnauthorized), http.StatusUnauthorized)
+		slog.Warn("sealed cover rejected", "err", err) // log cause, but don't return
+		http.Error(w, http.StatusText(http.StatusNotFound), http.StatusNotFound)
 		return
 	}
 	size, ok := artSize(r.PathValue("size"))
@@ -51,7 +52,7 @@ func (s *server) handleArt(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	art, err := s.subsonic.coverArt(r.Context(), creds, r.PathValue("id"), size)
+	art, err := s.subsonic.coverArt(r.Context(), creds, coverArtID, size)
 	if err != nil {
 		slog.Warn("cover art failed", "err", err)
 		status := subsonicErrorStatus(err)
@@ -72,17 +73,4 @@ func artSize(segment string) (int, bool) {
 		return 0, false
 	}
 	return size, true
-}
-
-// handleArtPreflight answers OPTIONS /art/{id}/size/{size}.
-// A browser on play.sonos.com asks for permission before it sends the token headers.
-// The question has no token, and the answer is the same for every caller.
-//
-// See: https://developer.mozilla.org/en-US/docs/Glossary/Preflight_request
-func handleArtPreflight(w http.ResponseWriter, _ *http.Request) {
-	h := w.Header()
-	h.Set("Access-Control-Allow-Origin", "*")
-	h.Set("Access-Control-Allow-Headers", "X-AuthToken, X-AuthKey, X-HouseHoldId")
-	h.Set("Access-Control-Max-Age", "86400")
-	w.WriteHeader(http.StatusNoContent)
 }
