@@ -14,10 +14,10 @@ const (
 	// tokenKeyLabel names what the key is used for.
 	// Another use of the secret gets another label, and with it another key.
 	tokenKeyLabel = "gonos-token/v1"
-	tokenKeySize  = 32 // bytes, for AES-256
+	keySize       = 32 // bytes, for AES-256
 )
 
-var tokenEncoding = base64.RawURLEncoding.Strict()
+var sealEncoding = base64.RawURLEncoding.Strict()
 
 // tokenPayload is the JSON inside a token.
 // Sonos keeps tokens, so a changed field name invalidates all of them.
@@ -34,16 +34,7 @@ type tokenSealer struct {
 
 // newTokenSealer creates a token sealer from the given secret.
 func newTokenSealer(secret []byte) (*tokenSealer, error) {
-	key, err := hkdf.Key(sha256.New, secret, nil, tokenKeyLabel, tokenKeySize)
-	if err != nil {
-		return nil, err
-	}
-	block, err := aes.NewCipher(key)
-	if err != nil {
-		return nil, err
-	}
-	// Seal puts a random nonce in front of the ciphertext, and Open reads it from there.
-	aead, err := cipher.NewGCMWithRandomNonce(block)
+	aead, err := newAEAD(secret, tokenKeyLabel)
 	if err != nil {
 		return nil, err
 	}
@@ -56,13 +47,13 @@ func (ts *tokenSealer) seal(creds credentials) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return tokenEncoding.EncodeToString(ts.aead.Seal(nil, nil, plain, nil)), nil
+	return sealEncoding.EncodeToString(ts.aead.Seal(nil, nil, plain, nil)), nil
 }
 
 // open returns the credentials in token.
 // It fails unless seal made the token with the same secret.
 func (ts *tokenSealer) open(token string) (credentials, error) {
-	sealed, err := tokenEncoding.DecodeString(token)
+	sealed, err := sealEncoding.DecodeString(token)
 	if err != nil {
 		return credentials{}, err
 	}
@@ -75,4 +66,18 @@ func (ts *tokenSealer) open(token string) (credentials, error) {
 		return credentials{}, fmt.Errorf("decode payload: %w", err)
 	}
 	return credentials{user: p.User, hash: p.Hash, salt: p.Salt}, nil
+}
+
+// newAEAD returns the cipher for one use of the secret. The label names the use.
+func newAEAD(secret []byte, label string) (cipher.AEAD, error) {
+	key, err := hkdf.Key(sha256.New, secret, nil, label, keySize)
+	if err != nil {
+		return nil, err
+	}
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		return nil, err
+	}
+	// Seal puts a random nonce in front of the ciphertext, and Open reads it from there.
+	return cipher.NewGCMWithRandomNonce(block)
 }
