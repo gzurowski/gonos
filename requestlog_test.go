@@ -29,7 +29,7 @@ func TestLogRequests(t *testing.T) {
 	h := logRequests(newTestLogger(&buf), http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusUnauthorized)
 	}))
-	req := httptest.NewRequest(http.MethodGet, "/art/9xq2?linkCode=C", nil)
+	req := httptest.NewRequest(http.MethodGet, "/art/"+storedSealedCover+"/size/180?linkCode=C", nil)
 	req.Header.Set("Authorization", "Bearer s3cret")
 	req.Header.Set("User-Agent", "Linux UPnP/1.0 Sonos/85.0-64200 (ZPS33)")
 	req.Header.Set("X-Forwarded-For", "203.0.113.7")
@@ -37,10 +37,10 @@ func TestLogRequests(t *testing.T) {
 	// Act
 	h.ServeHTTP(httptest.NewRecorder(), req)
 
-	// Assert: the query and the token are left out.
-	want := `level=DEBUG msg=request method=GET path=/art/9xq2 status=401 remote=192.0.2.1:1234 ` +
+	// Assert: the sealed cover, the query and the token are left out.
+	want := `level=DEBUG msg=request method=GET path=/art/.../size/180 status=401 remote=192.0.2.1:1234 ` +
 		`forwarded_for=203.0.113.7 user_agent="Linux UPnP/1.0 Sonos/85.0-64200 (ZPS33)" ` +
-		`authorization=true x_auth_token=false` + "\n"
+		`authorization=true` + "\n"
 	if got := buf.String(); got != want {
 		t.Errorf("log line:\n got %s\nwant %s", got, want)
 	}
@@ -130,6 +130,45 @@ func TestLogRequestsCanFlush(t *testing.T) {
 	}
 }
 
+func TestLogPath(t *testing.T) {
+	tests := []struct {
+		name string
+		path string
+		want string
+	}{
+		{"short elements", "/music/stream/tr-12", "/music/stream/tr-12"},
+		{"at the limit", "/art/" + strings.Repeat("a", maxLogPathElement), "/art/" + strings.Repeat("a", maxLogPathElement)},
+		{"too long", "/art/" + strings.Repeat("a", maxLogPathElement+1) + "/size/180", "/art/.../size/180"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			got := logPath(tt.path)
+
+			// Assert
+			if got != tt.want {
+				t.Errorf("logPath = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestLogPathHidesShortestSealedCover(t *testing.T) {
+	// Arrange: no sealed cover is shorter than one of empty values
+	sealedCover, err := newTestArtSealer(t, 1).seal(credentials{}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	got := logPath("/art/" + sealedCover + "/size/180")
+
+	// Assert
+	if want := "/art/.../size/180"; got != want {
+		t.Errorf("logPath = %q, want %q", got, want)
+	}
+}
+
 func TestClip(t *testing.T) {
 	tests := []struct {
 		name string
@@ -138,7 +177,7 @@ func TestClip(t *testing.T) {
 	}{
 		{"short", "Sonos", "Sonos"},
 		{"at the limit", strings.Repeat("a", maxLogValue), strings.Repeat("a", maxLogValue)},
-		{"too long", strings.Repeat("a", maxLogValue+1), strings.Repeat("a", maxLogValue) + "…"},
+		{"too long", strings.Repeat("a", maxLogValue+1), strings.Repeat("a", maxLogValue) + "..."},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
