@@ -157,6 +157,23 @@ func (s *server) getMetadata(ctx context.Context, creds credentials, id string, 
 	return getMetadataResponse{Result: l}, nil
 }
 
+// getMetadataRecursive returns one page of the tracks below the item with the given ID.
+// Sonos sets the flag "recursive" to get the tracks of an item that it plays as a whole.
+// A directory also lists directories, which are left out. Every other list goes out as it is.
+//
+// See: https://docs.sonos.com/docs/getmetadata
+func (s *server) getMetadataRecursive(ctx context.Context, creds credentials, id string, index, count int) (getMetadataResponse, error) {
+	directoryID, ok := strings.CutPrefix(id, "directory:")
+	if !ok || directoryID == "" {
+		return s.getMetadata(ctx, creds, id, index, count)
+	}
+	l, err := s.directoryTrackList(ctx, creds, directoryID)
+	if err != nil {
+		return getMetadataResponse{}, subsonicFault(err)
+	}
+	return getMetadataResponse{Result: page(l, index, count)}, nil
+}
+
 // getMediaMetadataResponse represents the response from the getMediaMetadata API.
 // It contains one track.
 //
@@ -512,6 +529,15 @@ func (s *server) directoryList(ctx context.Context, creds credentials, directory
 		return mediaList{}, err
 	}
 	return mediaList{Collections: directoryItems(dirs), Metadata: s.trackItems(creds, songs)}, nil
+}
+
+// directoryTrackList returns the tracks in the directory with the given Subsonic ID, without its directories.
+func (s *server) directoryTrackList(ctx context.Context, creds credentials, directoryID string) (mediaList, error) {
+	_, songs, err := s.subsonic.directoryContent(ctx, creds, directoryID)
+	if err != nil {
+		return mediaList{}, err
+	}
+	return mediaList{Metadata: s.trackItems(creds, songs)}, nil
 }
 
 // directoryItems returns one item for each directory.
