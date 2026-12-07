@@ -260,6 +260,9 @@ type musicFolder struct {
 type directory struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
+	// AlbumCount is the number of directories in the directory (optional).
+	// Gonic sends it in the answer of getIndexes. OpenSubsonic does not define the field.
+	AlbumCount *int `json:"albumCount"`
 }
 
 // coverArt is a cover image.

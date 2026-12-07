@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -955,7 +956,11 @@ func TestMusicFolderDirectories(t *testing.T) {
 			`{"ignoredArticles":"","lastModified":0,"index":[` +
 				`{"name":"c","artist":[{"id":"al-3","name":"CARNÚN","albumCount":1},{"id":"al-9","name":"Chi.Otic","albumCount":0}]},` +
 				`{"name":"i","artist":[{"id":"al-4","name":"IOK-1","albumCount":2}]}]}`,
-			[]directory{{ID: "al-3", Name: "CARNÚN"}, {ID: "al-9", Name: "Chi.Otic"}, {ID: "al-4", Name: "IOK-1"}},
+			[]directory{
+				{ID: "al-3", Name: "CARNÚN", AlbumCount: new(1)},
+				{ID: "al-9", Name: "Chi.Otic", AlbumCount: new(0)},
+				{ID: "al-4", Name: "IOK-1", AlbumCount: new(2)},
+			},
 		},
 		{"empty music folder", 2, `{"ignoredArticles":"","lastModified":0,"index":[]}`, nil},
 	}
@@ -983,7 +988,8 @@ func TestMusicFolderDirectories(t *testing.T) {
 			if id, want := got.Query().Get("musicFolderId"), strconv.Itoa(tt.musicFolderID); id != want {
 				t.Errorf("musicFolderId = %q, want %q", id, want)
 			}
-			if !slices.Equal(dirs, tt.want) {
+			// The counts are pointers, so the values are compared, not the addresses.
+			if !reflect.DeepEqual(dirs, tt.want) {
 				t.Errorf("directories = %v, want %v", dirs, tt.want)
 			}
 		})

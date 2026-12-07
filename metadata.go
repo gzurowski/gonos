@@ -551,8 +551,15 @@ func directoryItems(dirs []directory) []mediaCollection {
 
 // directoryItem returns the item for a directory.
 // It opens with the ID "directory:" + the Subsonic ID of the directory.
+// The Sonos app ignores canPlay on a container, so a directory that can be played is an album.
 func directoryItem(d directory) mediaCollection {
-	return mediaCollection{ID: "directory:" + d.ID, ItemType: itemContainer, Title: d.Name}
+	item := mediaCollection{ID: "directory:" + d.ID, ItemType: itemContainer, Title: d.Name}
+	// Only the count 0 says that the directory opens tracks and no directories.
+	if d.AlbumCount == nil || *d.AlbumCount != 0 {
+		return item
+	}
+	item.ItemType, item.CanPlay = itemAlbum, true
+	return item
 }
 
 // trackItems returns one item for each song.
