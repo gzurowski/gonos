@@ -186,6 +186,31 @@ func TestHandleSOAPGetMetadata(t *testing.T) {
 	}
 }
 
+func TestHandleSOAPGetMetadataRecursive(t *testing.T) {
+	// Arrange: a directory with a directory and a song
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","directory":{"id":"al-3","name":"CARNÚN","child":[`+
+			`{"id":"al-4","title":"First Album","isDir":true},{"id":"42","title":"First Song","isDir":false}]}}}`)
+	}))
+	defer srv.Close()
+	s := &server{tokens: newTestTokenSealer(t, 1), subsonic: newTestSubsonicClient(t, srv.URL)}
+	rec := httptest.NewRecorder()
+	body := soapEnvelopeWithToken(storedToken, `<getMetadata xmlns="http://www.sonos.com/Services/1.1"><id>directory:al-3</id>`+
+		`<index>0</index><count>100</count><recursive>true</recursive></getMetadata>`)
+	req := httptest.NewRequest(http.MethodPost, "/ws/sonos", strings.NewReader(body))
+
+	// Act
+	s.routes().ServeHTTP(rec, req)
+
+	// Assert: the flag of the request leaves the directory out
+	if rec.Code != http.StatusOK {
+		t.Errorf("status %d, want %d", rec.Code, http.StatusOK)
+	}
+	if want := "<getMetadataResult><index>0</index><count>1</count><total>1</total><mediaMetadata><id>track:42</id>"; !strings.Contains(rec.Body.String(), want) {
+		t.Errorf("body = %s, want it to contain %s", rec.Body, want)
+	}
+}
+
 func TestHandleSOAPGetMediaURI(t *testing.T) {
 	getTrack := `<getMediaURI xmlns="http://www.sonos.com/Services/1.1"><id>track:42</id></getMediaURI>`
 	tests := []struct {

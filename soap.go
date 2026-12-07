@@ -74,6 +74,9 @@ func (s *server) dispatch(ctx context.Context, req smapi.Request, token string) 
 	case "getMediaURI":
 		return s.getMediaURI(token, req.ID)
 	case "getMetadata":
+		if req.Recursive {
+			return s.getMetadataRecursive(ctx, creds, req.ID, req.Index, req.Count)
+		}
 		return s.getMetadata(ctx, creds, req.ID, req.Index, req.Count)
 	case "rateItem":
 		return s.rateItem(ctx, creds, req.ID, req.Rating)

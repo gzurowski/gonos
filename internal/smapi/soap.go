@@ -30,13 +30,14 @@ type envelope struct {
 // Request is the element in the SOAP body. Its name is the operation, such as getMetadata.
 // The other fields are parameters, each of which only some operations have.
 type Request struct {
-	XMLName  xml.Name
-	LinkCode string `xml:"linkCode"`
-	ID       string `xml:"id"`
-	Term     string `xml:"term"`
-	Index    int    `xml:"index"`
-	Count    int    `xml:"count"`
-	Rating   int    `xml:"rating"`
+	XMLName   xml.Name
+	LinkCode  string `xml:"linkCode"`
+	ID        string `xml:"id"`
+	Term      string `xml:"term"`
+	Index     int    `xml:"index"`
+	Count     int    `xml:"count"`
+	Recursive bool   `xml:"recursive"`
+	Rating    int    `xml:"rating"`
 }
 
 // ReadRequest decodes a SOAP envelope. It returns the single request in the body
