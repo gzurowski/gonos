@@ -764,6 +764,38 @@ func TestGetMetadataMusicFolderDirectories(t *testing.T) {
 	}
 }
 
+func TestGetMetadataMusicFolderDirectoryKinds(t *testing.T) {
+	// Arrange: a directory with directories, one without directories, and one without a count
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","indexes":{"index":[`+
+			`{"name":"C","artist":[{"id":"al-3","name":"CARNÚN","albumCount":2},{"id":"al-9","name":"Chi.Otic","albumCount":0}]},`+
+			`{"name":"I","artist":[{"id":"al-4","name":"IOK-1"}]}]}}}`)
+	}))
+	defer srv.Close()
+	s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
+
+	// Act
+	resp, err := s.getMetadata(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "musicFolder:1", 0, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := xml.Marshal(resp)
+
+	// Assert: only the directory without directories is an album that can be played
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `<getMetadataResponse xmlns="http://www.sonos.com/Services/1.1"><getMetadataResult>` +
+		`<index>0</index><count>3</count><total>3</total>` +
+		`<mediaCollection><id>directory:al-3</id><itemType>container</itemType><title>CARNÚN</title></mediaCollection>` +
+		`<mediaCollection><id>directory:al-9</id><itemType>album</itemType><title>Chi.Otic</title><canPlay>true</canPlay></mediaCollection>` +
+		`<mediaCollection><id>directory:al-4</id><itemType>container</itemType><title>IOK-1</title></mediaCollection>` +
+		`</getMetadataResult></getMetadataResponse>`
+	if string(got) != want {
+		t.Errorf("response = %s, want %s", got, want)
+	}
+}
+
 func TestGetMetadataDirectory(t *testing.T) {
 	// Arrange: a directory with a directory and a song
 	var gotID string
