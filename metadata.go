@@ -51,14 +51,16 @@ type getMetadataResponse struct {
 	Result  mediaList `xml:"getMetadataResult"`
 }
 
-// mediaList is one page of a list. Its items are containers, tracks, or both.
-// The Sonos schema fixes the order of the elements, which is the order of the fields.
+// mediaList is one page of a list. Its items are tracks, containers, or both.
+// The elements go out in the order of the fields. The Sonos schema fixes the order
+// of the first three and leaves the order of the items open. The tracks come first,
+// so a track has the same position as in the flat list of getMetadataRecursive.
 type mediaList struct {
 	Index       int               `xml:"index"` // position of the first item in the whole list
 	Count       int               `xml:"count"` // items in this page
 	Total       int               `xml:"total"` // items in the whole list
-	Collections []mediaCollection `xml:"mediaCollection"`
 	Metadata    []mediaMetadata   `xml:"mediaMetadata"`
+	Collections []mediaCollection `xml:"mediaCollection"`
 }
 
 // mediaCollection is an item that the user can open, such as a menu entry.
@@ -521,14 +523,14 @@ func (s *server) musicFolderDirectoryList(ctx context.Context, creds credentials
 	return mediaList{Collections: directoryItems(dirs)}, nil
 }
 
-// directoryList returns the directories and the tracks in the directory with the given Subsonic ID.
+// directoryList returns the tracks and the directories in the directory with the given Subsonic ID.
 // Subsonic has no pages for a directory, so every page reads the whole directory.
 func (s *server) directoryList(ctx context.Context, creds credentials, directoryID string) (mediaList, error) {
 	dirs, songs, err := s.subsonic.directoryContent(ctx, creds, directoryID)
 	if err != nil {
 		return mediaList{}, err
 	}
-	return mediaList{Collections: directoryItems(dirs), Metadata: s.trackItems(creds, songs)}, nil
+	return mediaList{Metadata: s.trackItems(creds, songs), Collections: directoryItems(dirs)}, nil
 }
 
 // directoryTrackList returns the tracks in the directory with the given Subsonic ID, without its directories.
@@ -643,19 +645,19 @@ func mimeType(sg song) string {
 }
 
 // page returns the part of the list l that a request asks for: at most count items
-// from index on, and never more than maxPageSize. Containers count before tracks,
+// from index on, and never more than maxPageSize. Tracks count before containers,
 // which is the order they are sent in.
 // Sonos rejects a page with more items than it asked for.
 //
 // See: https://docs.sonos.com/docs/add-pagination
 func page(l mediaList, index, count int) mediaList {
-	containers, tracks := len(l.Collections), len(l.Metadata)
+	tracks, containers := len(l.Metadata), len(l.Collections)
 	// Both numbers come from the request. They are clamped and never added,
 	// so they cannot overflow or reach outside the list.
 	index, count = max(index, 0), min(max(count, 0), maxPageSize)
-	l.Collections = window(l.Collections, index, count)
-	l.Metadata = window(l.Metadata, max(index-containers, 0), count-len(l.Collections))
-	l.Index, l.Count, l.Total = index, len(l.Collections)+len(l.Metadata), containers+tracks
+	l.Metadata = window(l.Metadata, index, count)
+	l.Collections = window(l.Collections, max(index-tracks, 0), count-len(l.Metadata))
+	l.Index, l.Count, l.Total = index, len(l.Metadata)+len(l.Collections), tracks+containers
 	return l
 }
 

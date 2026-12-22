@@ -823,16 +823,49 @@ func TestGetMetadataDirectory(t *testing.T) {
 	if gotID != "al-3" {
 		t.Errorf("directory ID = %q, want %q", gotID, "al-3")
 	}
+	// The track goes out before the directory, although Subsonic lists the directory first.
 	want := `<getMetadataResponse xmlns="http://www.sonos.com/Services/1.1"><getMetadataResult>` +
 		`<index>0</index><count>2</count><total>2</total>` +
-		`<mediaCollection><id>directory:al-4</id><itemType>container</itemType><title>First Album</title></mediaCollection>` +
 		`<mediaMetadata><id>track:tr-9</id><itemType>track</itemType><title>Loose Song</title><mimeType>audio/flac</mimeType>` +
 		`<trackMetadata><artistId>artist:ar-1</artistId><artist>CARNÚN</artist><albumId>album:al-3</albumId><album>CARNÚN</album>` +
 		`<duration>215</duration><trackNumber>1</trackNumber></trackMetadata>` +
 		`<dynamic><property><name>rating</name><value>100</value></property></dynamic>` +
-		`</mediaMetadata></getMetadataResult></getMetadataResponse>`
+		`</mediaMetadata>` +
+		`<mediaCollection><id>directory:al-4</id><itemType>container</itemType><title>First Album</title></mediaCollection>` +
+		`</getMetadataResult></getMetadataResponse>`
 	if string(got) != want {
 		t.Errorf("response = %s, want %s", got, want)
+	}
+}
+
+func TestGetMetadataDirectoryTrackPositions(t *testing.T) {
+	// Arrange: a directory with a directory and two songs
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","directory":{"id":"al-3","name":"CARNÚN","child":[`+
+			`{"id":"al-4","title":"First Album","isDir":true},`+
+			`{"id":"tr-8","title":"First Song","isDir":false},{"id":"tr-9","title":"Second Song","isDir":false}]}}}`)
+	}))
+	defer srv.Close()
+	s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
+	creds := credentials{user: "bob", hash: "abc", salt: "def"}
+
+	for index, want := range []string{"track:tr-8", "track:tr-9"} {
+		// Act: the list that the user sees, and the flat list that Sonos plays
+		seen, err := s.getMetadata(t.Context(), creds, "directory:al-3", index, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		played, err := s.getMetadataRecursive(t.Context(), creds, "directory:al-3", index, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		// Assert: the track has the same position in both lists
+		for name, resp := range map[string]getMetadataResponse{"getMetadata": seen, "getMetadataRecursive": played} {
+			if items := resp.Result.Metadata; len(items) != 1 || items[0].ID != want {
+				t.Errorf("%s at index %d = %+v, want the track %s", name, index, items, want)
+			}
+		}
 	}
 }
 
@@ -1332,10 +1365,10 @@ func TestPage(t *testing.T) {
 	}
 }
 
-func TestPageContainersBeforeTracks(t *testing.T) {
+func TestPageTracksBeforeContainers(t *testing.T) {
 	l := mediaList{
-		Collections: []mediaCollection{{ID: "a"}, {ID: "b"}, {ID: "c"}},
 		Metadata:    []mediaMetadata{{ID: "x"}, {ID: "y"}, {ID: "z"}},
+		Collections: []mediaCollection{{ID: "a"}, {ID: "b"}, {ID: "c"}},
 	}
 	tests := []struct {
 		name    string
@@ -1343,10 +1376,10 @@ func TestPageContainersBeforeTracks(t *testing.T) {
 		count   int
 		wantIDs []string
 	}{
-		{"containers only", 0, 2, []string{"a", "b"}},
-		{"last container and first tracks", 2, 3, []string{"c", "x", "y"}},
-		{"tracks only", 4, 5, []string{"y", "z"}},
-		{"whole list", 0, 100, []string{"a", "b", "c", "x", "y", "z"}},
+		{"tracks only", 0, 2, []string{"x", "y"}},
+		{"last track and first containers", 2, 3, []string{"z", "a", "b"}},
+		{"containers only", 4, 5, []string{"b", "c"}},
+		{"whole list", 0, 100, []string{"x", "y", "z", "a", "b", "c"}},
 		{"index at the end", 6, 2, nil},
 	}
 	for _, tt := range tests {
@@ -1356,10 +1389,10 @@ func TestPageContainersBeforeTracks(t *testing.T) {
 
 			// Assert
 			var ids []string
-			for _, item := range got.Collections {
+			for _, item := range got.Metadata {
 				ids = append(ids, item.ID)
 			}
-			for _, item := range got.Metadata {
+			for _, item := range got.Collections {
 				ids = append(ids, item.ID)
 			}
 			if !slices.Equal(ids, tt.wantIDs) {
