@@ -270,10 +270,10 @@ func TestGetMetadataAlbumListPages(t *testing.T) {
 			if got.Index != tt.wantIndex || got.Count != tt.wantCount || got.Total != tt.wantTotal {
 				t.Errorf("index, count, total = %d, %d, %d, want %d, %d, %d", got.Index, got.Count, got.Total, tt.wantIndex, tt.wantCount, tt.wantTotal)
 			}
-			want := make([]mediaCollection, tt.wantCount)
+			want := make([]smapi.MediaCollection, tt.wantCount)
 			for i := range want {
 				n := strconv.Itoa(tt.wantIndex + i)
-				want[i] = mediaCollection{ID: "album:al-" + n, ItemType: itemAlbum, Title: "Album " + n, CanPlay: true}
+				want[i] = smapi.MediaCollection{ID: "album:al-" + n, ItemType: smapi.ItemAlbum, Title: "Album " + n, CanPlay: true}
 			}
 			if !slices.Equal(got.Collections, want) {
 				t.Errorf("got %d albums, want the %d from %d on in the order of the list", len(got.Collections), tt.wantCount, tt.wantIndex)
@@ -979,7 +979,7 @@ func TestGetMetadataDirectoryTrackPositions(t *testing.T) {
 		}
 
 		// Assert: the track has the same position in both lists
-		for name, resp := range map[string]getMetadataResponse{"getMetadata": seen, "getMetadataRecursive": played} {
+		for name, resp := range map[string]smapi.GetMetadataResponse{"getMetadata": seen, "getMetadataRecursive": played} {
 			if items := resp.Result.Metadata; len(items) != 1 || items[0].ID != want {
 				t.Errorf("%s at index %d = %+v, want the track %s", name, index, items, want)
 			}
@@ -1480,7 +1480,7 @@ func TestRootMenuAlbumLists(t *testing.T) {
 }
 
 func TestPage(t *testing.T) {
-	items := []mediaCollection{{ID: "a"}, {ID: "b"}, {ID: "c"}, {ID: "d"}, {ID: "e"}}
+	items := []smapi.MediaCollection{{ID: "a"}, {ID: "b"}, {ID: "c"}, {ID: "d"}, {ID: "e"}}
 	tests := []struct {
 		name      string
 		index     int
@@ -1505,7 +1505,7 @@ func TestPage(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
-			got := page(mediaList{Collections: items}, tt.index, tt.count)
+			got := page(smapi.MediaList{Collections: items}, tt.index, tt.count)
 
 			// Assert
 			var ids []string
@@ -1529,9 +1529,9 @@ func TestPage(t *testing.T) {
 }
 
 func TestPageTracksBeforeContainers(t *testing.T) {
-	l := mediaList{
-		Metadata:    []mediaMetadata{{ID: "x"}, {ID: "y"}, {ID: "z"}},
-		Collections: []mediaCollection{{ID: "a"}, {ID: "b"}, {ID: "c"}},
+	l := smapi.MediaList{
+		Metadata:    []smapi.MediaMetadata{{ID: "x"}, {ID: "y"}, {ID: "z"}},
+		Collections: []smapi.MediaCollection{{ID: "a"}, {ID: "b"}, {ID: "c"}},
 	}
 	tests := []struct {
 		name    string
@@ -1570,10 +1570,10 @@ func TestPageTracksBeforeContainers(t *testing.T) {
 
 func TestPageMaxSize(t *testing.T) {
 	// Arrange: a list longer than the largest page
-	items := make([]mediaCollection, maxPageSize+1)
+	items := make([]smapi.MediaCollection, maxPageSize+1)
 
 	// Act
-	got := page(mediaList{Collections: items}, 0, len(items))
+	got := page(smapi.MediaList{Collections: items}, 0, len(items))
 
 	// Assert
 	if got.Count != maxPageSize || len(got.Collections) != maxPageSize {
@@ -1586,7 +1586,7 @@ func TestPageMaxSize(t *testing.T) {
 
 func TestPageEmptyList(t *testing.T) {
 	// Act
-	got := page(mediaList{}, 0, 100)
+	got := page(smapi.MediaList{}, 0, 100)
 
 	// Assert
 	if got.Count != 0 || got.Total != 0 || len(got.Collections) != 0 || len(got.Metadata) != 0 {
