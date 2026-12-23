@@ -60,7 +60,7 @@ func (s *server) handleArt(w http.ResponseWriter, r *http.Request) {
 	art, err := s.subsonic.CoverArt(r.Context(), creds, coverArtID, size)
 	if err != nil {
 		slog.Warn("cover art failed", "err", err)
-		status := subsonicErrorStatus(err)
+		status, _ := mapSubsonicError(err)
 		http.Error(w, http.StatusText(status), status)
 		return
 	}
