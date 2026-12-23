@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -10,7 +9,6 @@ import (
 	"time"
 
 	"github.com/gzurowski/gonos/internal/smapi"
-	"github.com/gzurowski/gonos/internal/subsonic"
 )
 
 // privateKey is sent to Sonos with every token. gonos has no use for it.
@@ -97,30 +95,4 @@ func (s *server) getMediaURI(token, id string) (smapi.GetMediaURIResponse, error
 		URI:         streamURL.String(),
 		HTTPHeaders: []smapi.HTTPHeader{{Name: "authorization", Value: token}},
 	}, nil
-}
-
-// rateItem sets the rating of the track with the given ID, as the user in creds.
-// The Sonos app sends it when the user taps the heart button.
-//
-// See: https://docs.sonos.com/docs/rateitem
-func (s *server) rateItem(ctx context.Context, creds subsonic.Credentials, id string, rating int) (smapi.RateItemResponse, error) {
-	songID, ok := strings.CutPrefix(id, "track:")
-	if !ok || songID == "" {
-		return smapi.RateItemResponse{}, smapi.ErrItemNotFound
-	}
-	if err := s.setRating(ctx, creds, songID, rating); err != nil {
-		return smapi.RateItemResponse{}, subsonicFault(err)
-	}
-	return smapi.RateItemResponse{}, nil
-}
-
-// setRating gives the song a star or removes its star.
-func (s *server) setRating(ctx context.Context, creds subsonic.Credentials, songID string, rating int) error {
-	switch rating {
-	case ratingStarred:
-		return s.subsonic.Star(ctx, creds, songID)
-	case ratingNotStarred:
-		return s.subsonic.Unstar(ctx, creds, songID)
-	}
-	return fmt.Errorf("unsupported rating %d", rating)
 }
