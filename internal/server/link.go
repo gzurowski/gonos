@@ -1,79 +1,64 @@
 package server
 
 import (
-	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
-	"sync"
-	"time"
+	"fmt"
+	"net/url"
+
+	"github.com/gzurowski/gonos/internal/smapi"
 )
 
-const (
-	// linkCodeTTL is how long a link code is valid.
-	linkCodeTTL  = 15 * time.Minute
-	linkCodeSize = 16 // bytes, written as 32 hex characters
-)
+// privateKey is sent to Sonos with every token.
+//
+// See: https://docs.sonos.com/docs/add-browser-authentication#success-response-to-getdeviceauthtoken
+const privateKey = "alwaysReauthenticate"
 
-// linkCodes holds the pending link codes, in memory only.
-// Methods are safe for concurrent use.
-type linkCodes struct {
-	mu     sync.Mutex
-	tokens map[string]string
-}
+// nicknameSize is the maximum length of a nickname in the Sonos schema, in characters.
+const nicknameSize = 32
 
-// create returns a new link code that is valid for linkCodeTTL.
-func (lc *linkCodes) create() string {
-	b := make([]byte, linkCodeSize)
-	rand.Read(b)
-	code := hex.EncodeToString(b)
-
-	lc.mu.Lock()
-	defer lc.mu.Unlock()
-	if lc.tokens == nil {
-		lc.tokens = make(map[string]string)
+// getAppLink creates a link code and returns it with the URL of the login page.
+// The URL starts with the configured public URL, never with a value from the request.
+//
+// See: https://docs.sonos.com/docs/getapplink
+func (s *server) getAppLink() smapi.GetAppLinkResponse {
+	code := s.linkCodes.create()
+	regURL := s.url.JoinPath("login")
+	regURL.RawQuery = url.Values{"linkCode": {code}}.Encode()
+	return smapi.GetAppLinkResponse{
+		AppURLStringID: "AppLinkMessage", // required by the schema
+		RegURL:         regURL.String(),
+		LinkCode:       code,
 	}
-	lc.tokens[code] = ""
-	// The timer is the only expiry:
-	// a code is valid for as long as it is in the map.
-	time.AfterFunc(linkCodeTTL, func() { lc.forget(code) })
-	return code
 }
 
-// pending reports whether the code is waiting for its login.
-func (lc *linkCodes) pending(code string) bool {
-	lc.mu.Lock()
-	defer lc.mu.Unlock()
-	token, ok := lc.tokens[code]
-	return ok && token == ""
-}
-
-// bind stores the token of the login made with the code.
-// It reports false unless the code is waiting for its login: each code takes one.
-func (lc *linkCodes) bind(code, token string) bool {
-	lc.mu.Lock()
-	defer lc.mu.Unlock()
-	if bound, ok := lc.tokens[code]; !ok || bound != "" {
-		return false
+// getDeviceAuthToken returns the token of the login made with the link code.
+// It hands the token out once. Without a login it returns smapi.ErrNotLinked.
+//
+// See: https://docs.sonos.com/docs/getdeviceauthtoken
+func (s *server) getDeviceAuthToken(code string) (smapi.GetDeviceAuthTokenResponse, error) {
+	token, ok := s.linkCodes.take(code)
+	if !ok {
+		return smapi.GetDeviceAuthTokenResponse{}, smapi.ErrNotLinked
 	}
-	lc.tokens[code] = token
-	return true
-}
-
-// take returns the token bound to the code and forgets the code, so a token is handed out once.
-// Until a token is bound it reports false and keeps the code.
-func (lc *linkCodes) take(code string) (token string, ok bool) {
-	lc.mu.Lock()
-	defer lc.mu.Unlock()
-	token = lc.tokens[code]
-	if token == "" {
-		return "", false
+	creds, err := s.tokens.open(token)
+	if err != nil {
+		return smapi.GetDeviceAuthTokenResponse{}, fmt.Errorf("open token: %w", err)
 	}
-	delete(lc.tokens, code)
-	return token, true
+	// Sonos gets a hash as the user ID, and the username itself only as the nickname.
+	userID := sha256.Sum256([]byte(creds.User))
+	return smapi.GetDeviceAuthTokenResponse{
+		AuthToken:      token,
+		PrivateKey:     privateKey,
+		UserIDHashCode: hex.EncodeToString(userID[:]),
+		Nickname:       nickname(creds.User),
+	}, nil
 }
 
-// forget removes the code and its token.
-func (lc *linkCodes) forget(code string) {
-	lc.mu.Lock()
-	defer lc.mu.Unlock()
-	delete(lc.tokens, code)
+// nickname returns the name that Sonos shows for the account:
+// the username, cut to nicknameSize characters.
+func nickname(user string) string {
+	// Runes, not bytes, so that a character of several bytes is not cut in half.
+	r := []rune(user)
+	return string(r[:min(len(r), nicknameSize)])
 }

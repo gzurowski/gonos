@@ -1,6 +1,8 @@
 package server
 
 import (
+	"encoding/xml"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -9,7 +11,76 @@ import (
 	"reflect"
 	"testing"
 	"time"
+
+	"github.com/gzurowski/gonos/internal/smapi"
 )
+
+func TestGetMediaURI(t *testing.T) {
+	tests := []struct {
+		name    string
+		url     string
+		id      string
+		wantURI string
+	}{
+		{"no base path", "https://gonos.example.com", "track:42", "https://gonos.example.com/stream/42"},
+		{"base path", "https://gonos.example.com/music", "track:42", "https://gonos.example.com/music/stream/42"},
+		{"ID with a colon", "https://gonos.example.com", "track:disc:42", "https://gonos.example.com/stream/disc:42"},
+		{"ID that a URL must escape", "https://gonos.example.com", "track:a/b?c d", "https://gonos.example.com/stream/a%2Fb%3Fc%20d"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			s := newTestServer(t, tt.url)
+
+			// Act
+			resp, err := s.getMediaURI("the-token", tt.id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := xml.Marshal(resp)
+
+			// Assert: the token is in the header, not in the URL
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := `<getMediaURIResponse xmlns="http://www.sonos.com/Services/1.1">` +
+				`<getMediaURIResult>` + tt.wantURI + `</getMediaURIResult>` +
+				`<httpHeaders><httpHeader><header>authorization</header><value>the-token</value></httpHeader></httpHeaders>` +
+				`</getMediaURIResponse>`
+			if string(got) != want {
+				t.Errorf("response = %s, want %s", got, want)
+			}
+		})
+	}
+}
+
+func TestGetMediaURIRejects(t *testing.T) {
+	tests := []struct {
+		name string
+		id   string
+	}{
+		{"no ID", ""},
+		{"ID without a prefix", "42"},
+		{"not a track", "album:42"},
+		{"track without an ID", "track:"},
+		{"ID that names the folder", "track:."},
+		{"ID that names the parent folder", "track:.."},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			s := newTestServer(t, "https://gonos.example.com")
+
+			// Act
+			_, err := s.getMediaURI("the-token", tt.id)
+
+			// Assert
+			if !errors.Is(err, smapi.ErrItemNotFound) {
+				t.Errorf("err = %v, want %v", err, smapi.ErrItemNotFound)
+			}
+		})
+	}
+}
 
 func TestHandleStream(t *testing.T) {
 	tests := []struct {
