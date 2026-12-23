@@ -1,4 +1,4 @@
-package main
+package catalog
 
 import (
 	"cmp"
@@ -9,38 +9,37 @@ import (
 )
 
 // artistItems returns one item for each artist.
-func (s *server) artistItems(creds subsonic.Credentials, artists []subsonic.Artist) []smapi.MediaCollection {
+func (c *Catalog) artistItems(artists []subsonic.Artist) []smapi.MediaCollection {
 	items := make([]smapi.MediaCollection, len(artists))
 	for i, a := range artists {
-		items[i] = s.artistItem(creds, a)
+		items[i] = c.artistItem(a)
 	}
 	return items
 }
 
 // artistItem returns the item for an artist.
 // It opens with the ID "artist:" + the Subsonic ID of the artist.
-func (s *server) artistItem(creds subsonic.Credentials, a subsonic.Artist) smapi.MediaCollection {
+func (c *Catalog) artistItem(a subsonic.Artist) smapi.MediaCollection {
 	return smapi.MediaCollection{
 		ID:          "artist:" + a.ID,
 		ItemType:    smapi.ItemArtist,
 		Title:       a.Name,
-		AlbumArtURI: s.artURI(creds, a.CoverArt),
+		AlbumArtURI: c.artURI(c.creds, a.CoverArt),
 	}
 }
 
 // albumItems returns one item for each album.
-func (s *server) albumItems(creds subsonic.Credentials, albums []subsonic.Album) []smapi.MediaCollection {
+func (c *Catalog) albumItems(albums []subsonic.Album) []smapi.MediaCollection {
 	items := make([]smapi.MediaCollection, len(albums))
 	for i, a := range albums {
-		items[i] = s.albumItem(creds, a)
+		items[i] = c.albumItem(a)
 	}
 	return items
 }
 
 // albumItem returns the item for an album.
 // It opens with the ID "album:" + the Subsonic ID of the album.
-// The cover URL is for the user in creds.
-func (s *server) albumItem(creds subsonic.Credentials, a subsonic.Album) smapi.MediaCollection {
+func (c *Catalog) albumItem(a subsonic.Album) smapi.MediaCollection {
 	return smapi.MediaCollection{
 		ID:          "album:" + a.ID,
 		ItemType:    smapi.ItemAlbum,
@@ -48,23 +47,22 @@ func (s *server) albumItem(creds subsonic.Credentials, a subsonic.Album) smapi.M
 		Artist:      a.Artist,
 		ArtistID:    prefixedID("artist:", a.ArtistID),
 		CanPlay:     true,
-		AlbumArtURI: s.artURI(creds, a.CoverArt),
+		AlbumArtURI: c.artURI(c.creds, a.CoverArt),
 	}
 }
 
 // trackItems returns one item for each song.
-func (s *server) trackItems(creds subsonic.Credentials, songs []subsonic.Song) []smapi.MediaMetadata {
+func (c *Catalog) trackItems(songs []subsonic.Song) []smapi.MediaMetadata {
 	items := make([]smapi.MediaMetadata, len(songs))
 	for i, sg := range songs {
-		items[i] = s.trackItem(creds, sg)
+		items[i] = c.trackItem(sg)
 	}
 	return items
 }
 
 // trackItem returns the item for a song.
 // It has the ID "track:" + the Subsonic ID of the song.
-// The cover URL is for the user in creds.
-func (s *server) trackItem(creds subsonic.Credentials, sg subsonic.Song) smapi.MediaMetadata {
+func (c *Catalog) trackItem(sg subsonic.Song) smapi.MediaMetadata {
 	return smapi.MediaMetadata{
 		ID:       "track:" + sg.ID,
 		ItemType: smapi.ItemTrack,
@@ -76,7 +74,7 @@ func (s *server) trackItem(creds subsonic.Credentials, sg subsonic.Song) smapi.M
 			AlbumID:     prefixedID("album:", sg.AlbumID),
 			Album:       sg.Album,
 			Duration:    sg.Duration,
-			AlbumArtURI: s.artURI(creds, sg.CoverArt),
+			AlbumArtURI: c.artURI(c.creds, sg.CoverArt),
 			TrackNumber: sg.Track,
 		},
 		Properties: []smapi.Property{{Name: ratingProperty, Value: strconv.Itoa(rating(sg))}},

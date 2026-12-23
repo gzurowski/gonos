@@ -1,4 +1,4 @@
-package main
+package catalog
 
 import (
 	"encoding/xml"
@@ -58,16 +58,16 @@ func TestSearch(t *testing.T) {
 				io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","searchResult3":`+tt.matches+`}}`)
 			}))
 			defer srv.Close()
-			s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
+			c := newTestCatalog(t, srv.URL)
 
 			// Act: the last match only
-			resp, err := s.search(t.Context(), testCreds, tt.id, "car", 2, 1)
+			resp, err := c.Search(t.Context(), tt.id, "car", 2, 1)
 			if err != nil {
 				t.Fatal(err)
 			}
 			got, err := xml.Marshal(resp)
 
-			// Assert: Subsonic is asked for the first matches of one kind, as the user in the token
+			// Assert
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -115,10 +115,10 @@ func TestSearchTerm(t *testing.T) {
 				io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","searchResult3":{"artist":[{"id":"ar-1","name":"CARNÚN"}]}}}`)
 			}))
 			defer srv.Close()
-			s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
+			c := newTestCatalog(t, srv.URL)
 
 			// Act
-			resp, err := s.search(t.Context(), testCreds, "artists", tt.term, 0, 100)
+			resp, err := c.Search(t.Context(), "artists", tt.term, 0, 100)
 
 			// Assert: a term that Subsonic does not get has no matches
 			if err != nil {
@@ -147,7 +147,7 @@ func TestSearchRejects(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
-			_, err := (&server{}).search(t.Context(), subsonic.Credentials{}, tt.id, "car", 0, 100)
+			_, err := new(Catalog).Search(t.Context(), tt.id, "car", 0, 100)
 
 			// Assert
 			if !errors.Is(err, smapi.ErrItemNotFound) {
@@ -159,10 +159,10 @@ func TestSearchRejects(t *testing.T) {
 
 func TestSearchMenu(t *testing.T) {
 	// Arrange: the search menu needs no Subsonic server
-	s := &server{}
+	c := new(Catalog)
 
 	// Act
-	resp, err := s.getMetadata(t.Context(), subsonic.Credentials{}, "search", 0, 100)
+	resp, err := c.GetMetadata(t.Context(), "search", 0, 100)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -189,12 +189,12 @@ func TestSearchMenuCategories(t *testing.T) {
 		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","searchResult3":{}}}`)
 	}))
 	defer srv.Close()
-	s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
+	c := newTestCatalog(t, srv.URL)
 
 	for _, entry := range searchMenu {
 		t.Run(entry.ID, func(t *testing.T) {
 			// Act
-			_, err := s.search(t.Context(), testCreds, entry.ID, "car", 0, 100)
+			_, err := c.Search(t.Context(), entry.ID, "car", 0, 100)
 
 			// Assert: search answers the category of the entry
 			if err != nil {
@@ -210,12 +210,12 @@ func TestSearchSubsonicError(t *testing.T) {
 		io.WriteString(w, `{"subsonic-response":{"status":"failed","version":"1.16.1","error":{"code":40,"message":"Wrong username or password"}}}`)
 	}))
 	defer srv.Close()
-	s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
+	c := newTestCatalog(t, srv.URL)
 
 	for _, id := range []string{"artists", "albums", "tracks"} {
 		t.Run(id, func(t *testing.T) {
 			// Act
-			_, err := s.search(t.Context(), testCreds, id, "car", 0, 100)
+			_, err := c.Search(t.Context(), id, "car", 0, 100)
 
 			// Assert
 			assertSubsonicError(t, err, subsonic.CodeWrongCredentials)

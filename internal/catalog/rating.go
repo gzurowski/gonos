@@ -1,4 +1,4 @@
-package main
+package catalog
 
 import (
 	"context"
@@ -30,25 +30,25 @@ func rating(sg subsonic.Song) int {
 	return ratingNotStarred
 }
 
-// rateItem sets the rating of the track with the given ID, as the user in creds.
+// RateItem sets the rating of the track with the given ID.
 // The Sonos app sends it when the user taps the heart button.
 //
 // See: https://docs.sonos.com/docs/rateitem
-func (s *server) rateItem(ctx context.Context, creds subsonic.Credentials, id string, rating int) (smapi.RateItemResponse, error) {
+func (c *Catalog) RateItem(ctx context.Context, id string, rating int) (smapi.RateItemResponse, error) {
 	songID, ok := strings.CutPrefix(id, "track:")
 	if !ok || songID == "" {
 		return smapi.RateItemResponse{}, smapi.ErrItemNotFound
 	}
-	return smapi.RateItemResponse{}, s.setRating(ctx, creds, songID, rating)
+	return smapi.RateItemResponse{}, c.setRating(ctx, songID, rating)
 }
 
 // setRating gives the song a star or removes its star.
-func (s *server) setRating(ctx context.Context, creds subsonic.Credentials, songID string, rating int) error {
+func (c *Catalog) setRating(ctx context.Context, songID string, rating int) error {
 	switch rating {
 	case ratingStarred:
-		return s.subsonic.Star(ctx, creds, songID)
+		return c.client.Star(ctx, c.creds, songID)
 	case ratingNotStarred:
-		return s.subsonic.Unstar(ctx, creds, songID)
+		return c.client.Unstar(ctx, c.creds, songID)
 	}
 	return fmt.Errorf("unsupported rating %d", rating)
 }

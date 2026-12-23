@@ -1,4 +1,4 @@
-package main
+package catalog
 
 import (
 	"encoding/xml"
@@ -24,10 +24,10 @@ func TestGetMetadataArtistAlbums(t *testing.T) {
 			`{"id":"al-2","name":"Second Album"},{"id":"al-1","name":"First Album","artist":"CARNÚN","artistId":"16"}]}}}`)
 	}))
 	defer srv.Close()
-	s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
+	c := newTestCatalog(t, srv.URL)
 
 	// Act: the second album only
-	resp, err := s.getMetadata(t.Context(), testCreds, "artist:16", 1, 1)
+	resp, err := c.GetMetadata(t.Context(), "artist:16", 1, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,10 +69,10 @@ func TestGetMetadataRandomAlbums(t *testing.T) {
 			fake := &subsonictest.AlbumList{Total: tt.albums}
 			srv := httptest.NewServer(fake)
 			defer srv.Close()
-			s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
+			c := newTestCatalog(t, srv.URL)
 
 			// Act
-			resp, err := s.getMetadata(t.Context(), testCreds, "albums:random", tt.index, tt.count)
+			resp, err := c.GetMetadata(t.Context(), "albums:random", tt.index, tt.count)
 
 			// Assert: one call for the largest page, whatever the request asks for
 			if err != nil {
@@ -101,10 +101,10 @@ func TestGetMetadataAlbumList(t *testing.T) {
 	fake := &subsonictest.AlbumList{Total: 3}
 	srv := httptest.NewServer(fake)
 	defer srv.Close()
-	s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
+	c := newTestCatalog(t, srv.URL)
 
 	// Act: the second album only
-	resp, err := s.getMetadata(t.Context(), testCreds, "albums:newest", 1, 1)
+	resp, err := c.GetMetadata(t.Context(), "albums:newest", 1, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -166,10 +166,10 @@ func TestGetMetadataAlbumListPages(t *testing.T) {
 			fake := &subsonictest.AlbumList{Total: tt.albums}
 			srv := httptest.NewServer(fake)
 			defer srv.Close()
-			s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
+			c := newTestCatalog(t, srv.URL)
 
 			// Act
-			resp, err := s.getMetadata(t.Context(), testCreds, "albums:starred", tt.index, tt.count)
+			resp, err := c.GetMetadata(t.Context(), "albums:starred", tt.index, tt.count)
 
 			// Assert
 			if err != nil {
@@ -223,10 +223,10 @@ func TestGetMetadataAlbumListError(t *testing.T) {
 				io.WriteString(w, subsonictest.AlbumListJSON(0, 1))
 			}))
 			defer srv.Close()
-			s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
+			c := newTestCatalog(t, srv.URL)
 
 			// Act
-			_, err := s.getMetadata(t.Context(), testCreds, "albums:newest", 0, 1)
+			_, err := c.GetMetadata(t.Context(), "albums:newest", 0, 1)
 
 			// Assert
 			assertSubsonicError(t, err, subsonic.CodeWrongCredentials)
@@ -245,8 +245,8 @@ func TestGetMetadataGenreAlbums(t *testing.T) {
 	})
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
-	s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
-	genres, err := s.getMetadata(t.Context(), testCreds, "genres", 0, 100)
+	c := newTestCatalog(t, srv.URL)
+	genres, err := c.GetMetadata(t.Context(), "genres", 0, 100)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -255,7 +255,7 @@ func TestGetMetadataGenreAlbums(t *testing.T) {
 	}
 
 	// Act: open the genre with the ID from the list, for its second album only
-	resp, err := s.getMetadata(t.Context(), testCreds, genres.Result.Collections[0].ID, 1, 1)
+	resp, err := c.GetMetadata(t.Context(), genres.Result.Collections[0].ID, 1, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -290,10 +290,10 @@ func TestGetMetadataAlbumTracks(t *testing.T) {
 			`"track":2,"duration":215,"contentType":"audio/flac"}]}}}`)
 	}))
 	defer srv.Close()
-	s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
+	c := newTestCatalog(t, srv.URL)
 
 	// Act: the second track only
-	resp, err := s.getMetadata(t.Context(), testCreds, "album:al-1", 1, 1)
+	resp, err := c.GetMetadata(t.Context(), "album:al-1", 1, 1)
 	if err != nil {
 		t.Fatal(err)
 	}

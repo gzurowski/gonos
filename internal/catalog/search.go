@@ -1,11 +1,10 @@
-package main
+package catalog
 
 import (
 	"context"
 	"strings"
 
 	"github.com/gzurowski/gonos/internal/smapi"
-	"github.com/gzurowski/gonos/internal/subsonic"
 )
 
 // maxSearchResults is the largest number of matches that gonos shows of one search.
@@ -27,11 +26,11 @@ var searchMenu = []smapi.MediaCollection{
 	{ID: "tracks", ItemType: smapi.ItemSearch, Title: "Tracks"},
 }
 
-// search returns one page of the items that match the term in the category with the given ID.
+// Search returns one page of the items that match the term in the category with the given ID.
 //
 // See: https://docs.sonos.com/docs/search
-func (s *server) search(ctx context.Context, creds subsonic.Credentials, id, term string, index, count int) (smapi.SearchResponse, error) {
-	l, err := s.searchList(ctx, creds, id, strings.TrimSpace(term))
+func (c *Catalog) Search(ctx context.Context, id, term string, index, count int) (smapi.SearchResponse, error) {
+	l, err := c.searchList(ctx, id, strings.TrimSpace(term))
 	if err != nil {
 		return smapi.SearchResponse{}, err
 	}
@@ -43,20 +42,20 @@ func (s *server) search(ctx context.Context, creds subsonic.Credentials, id, ter
 // The category IDs are the IDs in searchMenu.
 // A term that is empty or too long has no matches and makes no call:
 // a Subsonic server answers an empty query with its whole library.
-func (s *server) searchList(ctx context.Context, creds subsonic.Credentials, id, term string) (smapi.MediaList, error) {
+func (c *Catalog) searchList(ctx context.Context, id, term string) (smapi.MediaList, error) {
 	if term == "" || len(term) > maxTermLength {
 		return smapi.MediaList{}, nil
 	}
 	switch id {
 	case "artists":
-		artists, err := s.subsonic.SearchArtists(ctx, creds, term, maxSearchResults)
-		return smapi.MediaList{Collections: s.artistItems(creds, artists)}, err
+		artists, err := c.client.SearchArtists(ctx, c.creds, term, maxSearchResults)
+		return smapi.MediaList{Collections: c.artistItems(artists)}, err
 	case "albums":
-		albums, err := s.subsonic.SearchAlbums(ctx, creds, term, maxSearchResults)
-		return smapi.MediaList{Collections: s.albumItems(creds, albums)}, err
+		albums, err := c.client.SearchAlbums(ctx, c.creds, term, maxSearchResults)
+		return smapi.MediaList{Collections: c.albumItems(albums)}, err
 	case "tracks":
-		songs, err := s.subsonic.SearchSongs(ctx, creds, term, maxSearchResults)
-		return smapi.MediaList{Metadata: s.trackItems(creds, songs)}, err
+		songs, err := c.client.SearchSongs(ctx, c.creds, term, maxSearchResults)
+		return smapi.MediaList{Metadata: c.trackItems(songs)}, err
 	}
 	return smapi.MediaList{}, smapi.ErrItemNotFound
 }

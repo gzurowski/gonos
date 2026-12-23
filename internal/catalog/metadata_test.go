@@ -1,4 +1,4 @@
-package main
+package catalog
 
 import (
 	"encoding/xml"
@@ -19,13 +19,13 @@ func TestGetMetadataSubsonicError(t *testing.T) {
 		io.WriteString(w, `{"subsonic-response":{"status":"failed","version":"1.16.1","error":{"code":40,"message":"Wrong username or password"}}}`)
 	}))
 	defer srv.Close()
-	s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
+	c := newTestCatalog(t, srv.URL)
 
 	// One ID for each list that gonos reads as a whole.
 	for _, id := range []string{"artists", "artist:16", "album:al-1", "albums:random", "genres", "playlists", "playlist:pl-1", "folders", "musicFolder:0", "directory:al-3"} {
 		t.Run(id, func(t *testing.T) {
 			// Act
-			_, err := s.getMetadata(t.Context(), testCreds, id, 0, 100)
+			_, err := c.GetMetadata(t.Context(), id, 0, 100)
 
 			// Assert
 			assertSubsonicError(t, err, subsonic.CodeWrongCredentials)
@@ -45,10 +45,10 @@ func TestGetMetadataRecursiveDirectory(t *testing.T) {
 			`"track":2,"duration":215,"contentType":"audio/flac"}]}}}`)
 	}))
 	defer srv.Close()
-	s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
+	c := newTestCatalog(t, srv.URL)
 
 	// Act: the second item only
-	resp, err := s.getMetadataRecursive(t.Context(), testCreds, "directory:al-3", 1, 1)
+	resp, err := c.GetMetadataRecursive(t.Context(), "directory:al-3", 1, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,14 +80,14 @@ func TestGetMetadataRecursiveAlbum(t *testing.T) {
 			`{"id":"tr-1","title":"First Song"},{"id":"tr-2","title":"Second Song"}]}}}`)
 	}))
 	defer srv.Close()
-	s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
-	want, err := s.getMetadata(t.Context(), testCreds, "album:al-1", 0, 100)
+	c := newTestCatalog(t, srv.URL)
+	want, err := c.GetMetadata(t.Context(), "album:al-1", 0, 100)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	// Act
-	got, err := s.getMetadataRecursive(t.Context(), testCreds, "album:al-1", 0, 100)
+	got, err := c.GetMetadataRecursive(t.Context(), "album:al-1", 0, 100)
 
 	// Assert: an album has only tracks, so the list is the same as without the flag
 	if err != nil {
@@ -99,8 +99,8 @@ func TestGetMetadataRecursiveAlbum(t *testing.T) {
 }
 
 func TestGetMetadataRecursiveRejects(t *testing.T) {
-	// Act: a directory without an ID, on a server without a Subsonic client
-	_, err := (&server{}).getMetadataRecursive(t.Context(), subsonic.Credentials{}, "directory:", 0, 100)
+	// Act
+	_, err := new(Catalog).GetMetadataRecursive(t.Context(), "directory:", 0, 100)
 
 	// Assert
 	if !errors.Is(err, smapi.ErrItemNotFound) {
@@ -114,10 +114,10 @@ func TestGetMetadataRecursiveSubsonicError(t *testing.T) {
 		io.WriteString(w, `{"subsonic-response":{"status":"failed","version":"1.16.1","error":{"code":40,"message":"Wrong username or password"}}}`)
 	}))
 	defer srv.Close()
-	s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
+	c := newTestCatalog(t, srv.URL)
 
 	// Act
-	_, err := s.getMetadataRecursive(t.Context(), testCreds, "directory:al-3", 0, 100)
+	_, err := c.GetMetadataRecursive(t.Context(), "directory:al-3", 0, 100)
 
 	// Assert
 	assertSubsonicError(t, err, subsonic.CodeWrongCredentials)
@@ -133,16 +133,16 @@ func TestGetMediaMetadata(t *testing.T) {
 			`"track":2,"duration":215,"contentType":"audio/flac"}}}`)
 	}))
 	defer srv.Close()
-	s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
+	c := newTestCatalog(t, srv.URL)
 
 	// Act
-	resp, err := s.getMediaMetadata(t.Context(), testCreds, "track:tr-2")
+	resp, err := c.GetMediaMetadata(t.Context(), "track:tr-2")
 	if err != nil {
 		t.Fatal(err)
 	}
 	got, err := xml.Marshal(resp)
 
-	// Assert: Subsonic is asked for the song in the ID, as the user in the token
+	// Assert
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,7 +177,7 @@ func TestGetMediaMetadataRejects(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
-			_, err := (&server{}).getMediaMetadata(t.Context(), subsonic.Credentials{}, tt.id)
+			_, err := new(Catalog).GetMediaMetadata(t.Context(), tt.id)
 
 			// Assert
 			if !errors.Is(err, smapi.ErrItemNotFound) {
@@ -193,10 +193,10 @@ func TestGetMediaMetadataNotFound(t *testing.T) {
 		io.WriteString(w, `{"subsonic-response":{"status":"failed","version":"1.16.1","error":{"code":70,"message":"couldn't find a track with that id"}}}`)
 	}))
 	defer srv.Close()
-	s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
+	c := newTestCatalog(t, srv.URL)
 
 	// Act
-	_, err := s.getMediaMetadata(t.Context(), testCreds, "track:tr-9")
+	_, err := c.GetMediaMetadata(t.Context(), "track:tr-9")
 
 	// Assert
 	assertSubsonicError(t, err, subsonic.CodeNotFound)
@@ -260,7 +260,7 @@ func TestGetExtendedMetadata(t *testing.T) {
 			result: `"artist":{"id":"ar-2","name":"IOK-1","coverArt":"al-6","album":[{"id":"al-6","name":"Sixth Album"}]}`,
 			wantID: "ar-2",
 			want: `<mediaCollection><id>artist:ar-2</id><itemType>artist</itemType><title>IOK-1</title>` +
-				`<albumArtURI>https://gonos.example.com/art/sealed(bob,abc,def,al-6)/size/180</albumArtURI></mediaCollection>`,
+				`<albumArtURI>https://art.example.com/bob/al-6</albumArtURI></mediaCollection>`,
 		},
 		{
 			name:   "album with a cover",
@@ -268,7 +268,7 @@ func TestGetExtendedMetadata(t *testing.T) {
 			result: `"album":{"id":"al-3","name":"Third Album","coverArt":"cover-3","song":[{"id":"tr-5","title":"Fifth Song"}]}`,
 			wantID: "al-3",
 			want: `<mediaCollection><id>album:al-3</id><itemType>album</itemType><title>Third Album</title><canPlay>true</canPlay>` +
-				`<albumArtURI>https://gonos.example.com/art/sealed(bob,abc,def,cover-3)/size/180</albumArtURI></mediaCollection>`,
+				`<albumArtURI>https://art.example.com/bob/cover-3</albumArtURI></mediaCollection>`,
 		},
 		{
 			name: "track with a cover",
@@ -278,7 +278,7 @@ func TestGetExtendedMetadata(t *testing.T) {
 			wantID: "tr-5",
 			want: `<mediaMetadata><id>track:tr-5</id><itemType>track</itemType><title>Fifth Song</title><mimeType>audio/mpeg</mimeType>` +
 				`<trackMetadata><albumId>album:al-3</albumId><album>Third Album</album><duration>200</duration>` +
-				`<albumArtURI>https://gonos.example.com/art/sealed(bob,abc,def,cover-5)/size/180</albumArtURI>` +
+				`<albumArtURI>https://art.example.com/bob/cover-5</albumArtURI>` +
 				`<trackNumber>1</trackNumber></trackMetadata>` +
 				`<dynamic><property><name>rating</name><value>100</value></property></dynamic></mediaMetadata>`,
 		},
@@ -307,7 +307,7 @@ func TestGetExtendedMetadata(t *testing.T) {
 				`{"id":"tr-10","title":"First Song","isDir":false,"coverArt":"al-6"},{"id":"tr-11","title":"Second Song","isDir":false,"coverArt":"tr-11"}]}`,
 			wantID: "al-6",
 			want: `<mediaCollection><id>directory:al-6</id><itemType>album</itemType><title>Third Album</title><canPlay>true</canPlay>` +
-				`<albumArtURI>https://gonos.example.com/art/sealed(bob,abc,def,al-6)/size/180</albumArtURI></mediaCollection>`,
+				`<albumArtURI>https://art.example.com/bob/al-6</albumArtURI></mediaCollection>`,
 		},
 		{
 			name: "directory with a cover of its own",
@@ -316,7 +316,7 @@ func TestGetExtendedMetadata(t *testing.T) {
 				`{"id":"tr-12","title":"First Song","isDir":false,"coverArt":"cover-12"}]}`,
 			wantID: "al-7",
 			want: `<mediaCollection><id>directory:al-7</id><itemType>album</itemType><title>Fourth Album</title><canPlay>true</canPlay>` +
-				`<albumArtURI>https://gonos.example.com/art/sealed(bob,abc,def,cover-7)/size/180</albumArtURI></mediaCollection>`,
+				`<albumArtURI>https://art.example.com/bob/cover-7</albumArtURI></mediaCollection>`,
 		},
 	}
 	for _, tt := range tests {
@@ -328,18 +328,16 @@ func TestGetExtendedMetadata(t *testing.T) {
 				io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1",`+tt.result+`}}`)
 			}))
 			defer srv.Close()
-			s := newTestServer(t, "https://gonos.example.com")
-			s.subsonic = newTestSubsonicClient(t, srv.URL)
-			s.art = newTestArtSealer(t, 1)
+			c := newTestCatalog(t, srv.URL)
 
 			// Act
-			resp, err := s.getExtendedMetadata(t.Context(), testCreds, tt.id)
+			resp, err := c.GetExtendedMetadata(t.Context(), tt.id)
 			if err != nil {
 				t.Fatal(err)
 			}
 			got, err := xml.Marshal(resp)
 
-			// Assert: Subsonic is asked for the item in the ID, as the user in the token
+			// Assert
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -351,7 +349,7 @@ func TestGetExtendedMetadata(t *testing.T) {
 			}
 			want := `<getExtendedMetadataResponse xmlns="http://www.sonos.com/Services/1.1"><getExtendedMetadataResult>` +
 				tt.want + `</getExtendedMetadataResult></getExtendedMetadataResponse>`
-			if got := openSealedCovers(t, s.art, string(got)); got != want {
+			if string(got) != want {
 				t.Errorf("response = %s, want %s", got, want)
 			}
 		})
@@ -364,12 +362,12 @@ func TestGetExtendedMetadataNotFound(t *testing.T) {
 		io.WriteString(w, `{"subsonic-response":{"status":"failed","version":"1.16.1","error":{"code":70,"message":"not found"}}}`)
 	}))
 	defer srv.Close()
-	s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
+	c := newTestCatalog(t, srv.URL)
 
 	for _, id := range []string{"artist:ar-9", "album:al-9", "directory:al-9", "track:tr-9"} {
 		t.Run(id, func(t *testing.T) {
 			// Act
-			_, err := s.getExtendedMetadata(t.Context(), testCreds, id)
+			_, err := c.GetExtendedMetadata(t.Context(), id)
 
 			// Assert
 			assertSubsonicError(t, err, subsonic.CodeNotFound)
@@ -396,7 +394,7 @@ func TestGetExtendedMetadataRejects(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
-			_, err := (&server{}).getExtendedMetadata(t.Context(), subsonic.Credentials{}, tt.id)
+			_, err := new(Catalog).GetExtendedMetadata(t.Context(), tt.id)
 
 			// Assert
 			if !errors.Is(err, smapi.ErrItemNotFound) {

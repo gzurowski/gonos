@@ -1,4 +1,4 @@
-package main
+package catalog
 
 import (
 	"testing"
@@ -7,6 +7,7 @@ import (
 )
 
 func TestTrackItemMimeType(t *testing.T) {
+	c := &Catalog{artURI: testArtURI}
 	tests := []struct {
 		name string
 		song subsonic.Song
@@ -23,7 +24,7 @@ func TestTrackItemMimeType(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
-			got := new(server).trackItem(subsonic.Credentials{}, tt.song).MimeType
+			got := c.trackItem(tt.song).MimeType
 
 			// Assert
 			if got != tt.want {
