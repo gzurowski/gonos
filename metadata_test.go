@@ -28,9 +28,7 @@ func TestGetMetadataSubsonicError(t *testing.T) {
 			_, err := s.getMetadata(t.Context(), testCreds, id, 0, 100)
 
 			// Assert
-			if !errors.Is(err, smapi.ErrLoginUnauthorized) {
-				t.Errorf("err = %v, want %v", err, smapi.ErrLoginUnauthorized)
-			}
+			assertSubsonicError(t, err, subsonic.CodeWrongCredentials)
 		})
 	}
 }
@@ -122,9 +120,7 @@ func TestGetMetadataRecursiveSubsonicError(t *testing.T) {
 	_, err := s.getMetadataRecursive(t.Context(), testCreds, "directory:al-3", 0, 100)
 
 	// Assert
-	if !errors.Is(err, smapi.ErrLoginUnauthorized) {
-		t.Errorf("err = %v, want %v", err, smapi.ErrLoginUnauthorized)
-	}
+	assertSubsonicError(t, err, subsonic.CodeWrongCredentials)
 }
 
 func TestGetMediaMetadata(t *testing.T) {
@@ -203,9 +199,7 @@ func TestGetMediaMetadataNotFound(t *testing.T) {
 	_, err := s.getMediaMetadata(t.Context(), testCreds, "track:tr-9")
 
 	// Assert
-	if !errors.Is(err, smapi.ErrItemNotFound) {
-		t.Errorf("err = %v, want %v", err, smapi.ErrItemNotFound)
-	}
+	assertSubsonicError(t, err, subsonic.CodeNotFound)
 }
 
 func TestGetExtendedMetadata(t *testing.T) {
@@ -378,9 +372,7 @@ func TestGetExtendedMetadataNotFound(t *testing.T) {
 			_, err := s.getExtendedMetadata(t.Context(), testCreds, id)
 
 			// Assert
-			if !errors.Is(err, smapi.ErrItemNotFound) {
-				t.Errorf("err = %v, want %v", err, smapi.ErrItemNotFound)
-			}
+			assertSubsonicError(t, err, subsonic.CodeNotFound)
 		})
 	}
 }

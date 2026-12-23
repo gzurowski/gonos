@@ -39,10 +39,7 @@ func (s *server) rateItem(ctx context.Context, creds subsonic.Credentials, id st
 	if !ok || songID == "" {
 		return smapi.RateItemResponse{}, smapi.ErrItemNotFound
 	}
-	if err := s.setRating(ctx, creds, songID, rating); err != nil {
-		return smapi.RateItemResponse{}, subsonicFault(err)
-	}
-	return smapi.RateItemResponse{}, nil
+	return smapi.RateItemResponse{}, s.setRating(ctx, creds, songID, rating)
 }
 
 // setRating gives the song a star or removes its star.

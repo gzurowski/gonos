@@ -121,10 +121,8 @@ func TestRateItemSubsonicError(t *testing.T) {
 			// Act
 			_, err := s.rateItem(t.Context(), testCreds, "track:tr-7", rating)
 
-			// Assert: Sonos learns that the star did not change
-			if !errors.Is(err, smapi.ErrLoginUnauthorized) {
-				t.Errorf("err = %v, want %v", err, smapi.ErrLoginUnauthorized)
-			}
+			// Assert
+			assertSubsonicError(t, err, subsonic.CodeWrongCredentials)
 		})
 	}
 }

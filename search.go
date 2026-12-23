@@ -33,7 +33,7 @@ var searchMenu = []smapi.MediaCollection{
 func (s *server) search(ctx context.Context, creds subsonic.Credentials, id, term string, index, count int) (smapi.SearchResponse, error) {
 	l, err := s.searchList(ctx, creds, id, strings.TrimSpace(term))
 	if err != nil {
-		return smapi.SearchResponse{}, subsonicFault(err)
+		return smapi.SearchResponse{}, err
 	}
 	return smapi.SearchResponse{Result: page(l, index, count)}, nil
 }

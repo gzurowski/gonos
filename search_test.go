@@ -218,9 +218,7 @@ func TestSearchSubsonicError(t *testing.T) {
 			_, err := s.search(t.Context(), testCreds, id, "car", 0, 100)
 
 			// Assert
-			if !errors.Is(err, smapi.ErrLoginUnauthorized) {
-				t.Errorf("err = %v, want %v", err, smapi.ErrLoginUnauthorized)
-			}
+			assertSubsonicError(t, err, subsonic.CodeWrongCredentials)
 		})
 	}
 }
