@@ -1270,6 +1270,25 @@ func TestGetExtendedMetadata(t *testing.T) {
 			wantID: "al-5",
 			want:   `<mediaCollection><id>directory:al-5</id><itemType>container</itemType><title>Second Album</title></mediaCollection>`,
 		},
+		{
+			// Gonic sends no cover for the directory that it reads.
+			name: "directory with the cover of its first track",
+			id:   "directory:al-6",
+			result: `"directory":{"id":"al-6","name":"Third Album","child":[` +
+				`{"id":"tr-10","title":"First Song","isDir":false,"coverArt":"al-6"},{"id":"tr-11","title":"Second Song","isDir":false,"coverArt":"tr-11"}]}`,
+			wantID: "al-6",
+			want: `<mediaCollection><id>directory:al-6</id><itemType>album</itemType><title>Third Album</title><canPlay>true</canPlay>` +
+				`<albumArtURI>https://gonos.example.com/art/sealed(bob,abc,def,al-6)/size/180</albumArtURI></mediaCollection>`,
+		},
+		{
+			name: "directory with a cover of its own",
+			id:   "directory:al-7",
+			result: `"directory":{"id":"al-7","name":"Fourth Album","coverArt":"cover-7","child":[` +
+				`{"id":"tr-12","title":"First Song","isDir":false,"coverArt":"cover-12"}]}`,
+			wantID: "al-7",
+			want: `<mediaCollection><id>directory:al-7</id><itemType>album</itemType><title>Fourth Album</title><canPlay>true</canPlay>` +
+				`<albumArtURI>https://gonos.example.com/art/sealed(bob,abc,def,cover-7)/size/180</albumArtURI></mediaCollection>`,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

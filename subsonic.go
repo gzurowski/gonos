@@ -264,6 +264,9 @@ type directory struct {
 	// AlbumCount is the number of directories in the directory (optional).
 	// Gonic sends it in the answer of getIndexes. OpenSubsonic does not define the field.
 	AlbumCount *int `json:"albumCount"`
+	// CoverArt is the ID of the cover image (optional).
+	// Gonic sends it in the answer of getIndexes and for each directory in the answer of getMusicDirectory.
+	CoverArt string `json:"coverArt"`
 }
 
 // musicDirectory is one directory with its content: its directories and its songs,
@@ -586,7 +589,7 @@ func (c *subsonicClient) directoryContent(ctx context.Context, creds credentials
 	d := musicDirectory{directory: resp.Directory.directory}
 	for _, child := range resp.Directory.Child {
 		if child.IsDir {
-			d.dirs = append(d.dirs, directory{ID: child.ID, Name: child.Title})
+			d.dirs = append(d.dirs, directory{ID: child.ID, Name: child.Title, CoverArt: child.CoverArt})
 			continue
 		}
 		d.songs = append(d.songs, child.song)

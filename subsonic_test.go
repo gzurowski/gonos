@@ -1007,12 +1007,12 @@ func TestDirectoryContent(t *testing.T) {
 			// The entries are not sorted by kind: isDir decides, not the position.
 			"directories and songs",
 			`{"id":"al-3","name":"CARNÚN","child":[` +
-				`{"id":"al-5","title":"First Album","isDir":true,"artist":"","parent":"al-3","mediaType":"album"},` +
+				`{"id":"al-5","title":"First Album","isDir":true,"artist":"","coverArt":"al-5","parent":"al-3","mediaType":"album"},` +
 				`{"id":"tr-2","title":"Second Song","isDir":false,"album":"CARNÚN","albumId":"al-3","artist":"CARNÚN","artistId":"ar-1",` +
 				`"track":2,"duration":215,"contentType":"audio/flac","starred":"2026-12-01T10:00:00Z","parent":"al-3","mediaType":"song"},` +
 				`{"id":"al-6","title":"Live","isDir":true,"artist":"","parent":"al-3","mediaType":"album"},` +
 				`{"id":"tr-7","title":"other.mp3","isDir":false}]}`,
-			[]directory{{ID: "al-5", Name: "First Album"}, {ID: "al-6", Name: "Live"}},
+			[]directory{{ID: "al-5", Name: "First Album", CoverArt: "al-5"}, {ID: "al-6", Name: "Live"}},
 			[]song{
 				{
 					ID: "tr-2", Title: "Second Song", Artist: "CARNÚN", Album: "CARNÚN", ArtistID: "ar-1", AlbumID: "al-3",

@@ -270,9 +270,9 @@ func (s *server) extendedDirectory(ctx context.Context, creds credentials, direc
 	if err != nil {
 		return extendedMetadata{}, subsonicFault(err)
 	}
-	item := directoryItem(d.directory)
+	item := s.directoryItem(creds, d.directory)
 	if len(d.songs) > 0 {
-		item = directoryAlbumItem(item, d.songs[0])
+		item = s.directoryAlbumItem(creds, item, d.songs[0])
 	}
 	return extendedMetadata{Collection: &item}, nil
 }
@@ -539,7 +539,7 @@ func (s *server) musicFolderDirectoryList(ctx context.Context, creds credentials
 	if err != nil {
 		return mediaList{}, err
 	}
-	return mediaList{Collections: directoryItems(dirs)}, nil
+	return mediaList{Collections: s.directoryItems(creds, dirs)}, nil
 }
 
 // directoryList returns the tracks and the directories in the directory with the given Subsonic ID.
@@ -549,7 +549,7 @@ func (s *server) directoryList(ctx context.Context, creds credentials, directory
 	if err != nil {
 		return mediaList{}, err
 	}
-	return mediaList{Metadata: s.trackItems(creds, d.songs), Collections: directoryItems(d.dirs)}, nil
+	return mediaList{Metadata: s.trackItems(creds, d.songs), Collections: s.directoryItems(creds, d.dirs)}, nil
 }
 
 // directoryTrackList returns the tracks in the directory with the given Subsonic ID, without its directories.
@@ -585,16 +585,16 @@ func (s *server) directoryListPage(ctx context.Context, creds credentials, direc
 		if len(d.songs) == 0 {
 			continue
 		}
-		l.Collections[i] = directoryAlbumItem(item, d.songs[0])
+		l.Collections[i] = s.directoryAlbumItem(creds, item, d.songs[0])
 	}
 	return l, nil
 }
 
 // directoryItems returns one item for each directory.
-func directoryItems(dirs []directory) []mediaCollection {
+func (s *server) directoryItems(creds credentials, dirs []directory) []mediaCollection {
 	items := make([]mediaCollection, len(dirs))
 	for i, d := range dirs {
-		items[i] = directoryItem(d)
+		items[i] = s.directoryItem(creds, d)
 	}
 	return items
 }
@@ -602,8 +602,13 @@ func directoryItems(dirs []directory) []mediaCollection {
 // directoryItem returns the item for a directory.
 // It opens with the ID "directory:" + the Subsonic ID of the directory.
 // The Sonos app ignores canPlay on a container, so a directory that can be played is an album.
-func directoryItem(d directory) mediaCollection {
-	item := mediaCollection{ID: "directory:" + d.ID, ItemType: itemContainer, Title: d.Name}
+func (s *server) directoryItem(creds credentials, d directory) mediaCollection {
+	item := mediaCollection{
+		ID:          "directory:" + d.ID,
+		ItemType:    itemContainer,
+		Title:       d.Name,
+		AlbumArtURI: s.artURI(creds, d.CoverArt),
+	}
 	// Only the count 0 says that the directory opens tracks and no directories.
 	if d.AlbumCount == nil || *d.AlbumCount != 0 {
 		return item
@@ -614,9 +619,14 @@ func directoryItem(d directory) mediaCollection {
 
 // directoryAlbumItem returns the item of a directory with tracks of its own: an album that the user can play.
 // A directory has no artist, so the album gets the artist of its first track.
-func directoryAlbumItem(item mediaCollection, first song) mediaCollection {
+// Gonic sends no cover for the directory that getMusicDirectory reads, so without a cover,
+// the album gets the cover of its first track.
+func (s *server) directoryAlbumItem(creds credentials, item mediaCollection, first song) mediaCollection {
 	item.ItemType, item.CanPlay = itemAlbum, true
 	item.Artist, item.ArtistID = first.Artist, prefixedID("artist:", first.ArtistID)
+	if item.AlbumArtURI == "" {
+		item.AlbumArtURI = s.artURI(creds, first.CoverArt)
+	}
 	return item
 }
 
