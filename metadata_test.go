@@ -1234,6 +1234,15 @@ func TestGetExtendedMetadata(t *testing.T) {
 				`<dynamic><property><name>rating</name><value>100</value></property></dynamic></mediaMetadata>`,
 		},
 		{
+			// Gonic sends the cover of an album for an artist without an image from Last.fm.
+			name:   "artist with a cover",
+			id:     "artist:ar-2",
+			result: `"artist":{"id":"ar-2","name":"IOK-1","coverArt":"al-6","album":[{"id":"al-6","name":"Sixth Album"}]}`,
+			wantID: "ar-2",
+			want: `<mediaCollection><id>artist:ar-2</id><itemType>artist</itemType><title>IOK-1</title>` +
+				`<albumArtURI>https://gonos.example.com/art/sealed(bob,abc,def,al-6)/size/180</albumArtURI></mediaCollection>`,
+		},
+		{
 			name:   "album with a cover",
 			id:     "album:al-3",
 			result: `"album":{"id":"al-3","name":"Third Album","coverArt":"cover-3","song":[{"id":"tr-5","title":"Fifth Song"}]}`,

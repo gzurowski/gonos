@@ -59,7 +59,7 @@ func (s *server) searchList(ctx context.Context, creds credentials, id, term str
 	switch id {
 	case "artists":
 		artists, err := s.subsonic.searchArtists(ctx, creds, term, maxSearchResults)
-		return mediaList{Collections: artistItems(artists)}, err
+		return mediaList{Collections: s.artistItems(creds, artists)}, err
 	case "albums":
 		albums, err := s.subsonic.searchAlbums(ctx, creds, term, maxSearchResults)
 		return mediaList{Collections: s.albumItems(creds, albums)}, err

@@ -251,7 +251,7 @@ func (s *server) extendedArtist(ctx context.Context, creds credentials, artistID
 	if err != nil {
 		return extendedMetadata{}, subsonicFault(err)
 	}
-	return extendedMetadata{Collection: new(artistItem(a))}, nil
+	return extendedMetadata{Collection: new(s.artistItem(creds, a))}, nil
 }
 
 // extendedAlbum returns the item of the album with the given Subsonic ID.
@@ -353,22 +353,27 @@ func (s *server) artistList(ctx context.Context, creds credentials) (mediaList, 
 	if err != nil {
 		return mediaList{}, err
 	}
-	return mediaList{Collections: artistItems(artists)}, nil
+	return mediaList{Collections: s.artistItems(creds, artists)}, nil
 }
 
 // artistItems returns one item for each artist.
-func artistItems(artists []artist) []mediaCollection {
+func (s *server) artistItems(creds credentials, artists []artist) []mediaCollection {
 	items := make([]mediaCollection, len(artists))
 	for i, a := range artists {
-		items[i] = artistItem(a)
+		items[i] = s.artistItem(creds, a)
 	}
 	return items
 }
 
 // artistItem returns the item for an artist.
 // It opens with the ID "artist:" + the Subsonic ID of the artist.
-func artistItem(a artist) mediaCollection {
-	return mediaCollection{ID: "artist:" + a.ID, ItemType: itemArtist, Title: a.Name}
+func (s *server) artistItem(creds credentials, a artist) mediaCollection {
+	return mediaCollection{
+		ID:          "artist:" + a.ID,
+		ItemType:    itemArtist,
+		Title:       a.Name,
+		AlbumArtURI: s.artURI(creds, a.CoverArt),
+	}
 }
 
 // artistAlbumList returns the albums of the artist with the given Subsonic ID.

@@ -181,6 +181,9 @@ type subsonicResponse struct {
 type artist struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
+	// CoverArt is the ID of the cover image (optional).
+	// Gonic sends the artist ID for an image from Last.fm, and otherwise the ID of an album of the artist.
+	CoverArt string `json:"coverArt"`
 }
 
 // album is an album in the music library.

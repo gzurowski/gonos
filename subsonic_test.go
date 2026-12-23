@@ -140,7 +140,7 @@ func TestArtists(t *testing.T) {
 			`{"ignoredArticles":"The","index":[` +
 				`{"name":"C","artist":[{"id":"16","name":"CARNÚN","coverArt":"ar-16","albumCount":1},{"id":"27","name":"Chi.Otic"}]},` +
 				`{"name":"I","artist":[{"id":"13","name":"IOK-1"}]}]}`,
-			[]artist{{ID: "16", Name: "CARNÚN"}, {ID: "27", Name: "Chi.Otic"}, {ID: "13", Name: "IOK-1"}},
+			[]artist{{ID: "16", Name: "CARNÚN", CoverArt: "ar-16"}, {ID: "27", Name: "Chi.Otic"}, {ID: "13", Name: "IOK-1"}},
 		},
 		{"empty library", `{"ignoredArticles":"The"}`, nil},
 	}
@@ -760,7 +760,7 @@ func TestSearchArtists(t *testing.T) {
 	if want := "albumCount=0&artistCount=2&c=gonos&f=json&query=car%26u%3Dmallory&s=def&songCount=0&t=abc&u=bob&v=1.16.1"; got.RawQuery != want {
 		t.Errorf("query = %q, want %q", got.RawQuery, want)
 	}
-	want := []artist{{ID: "ar-1", Name: "CARNÚN"}, {ID: "ar-2", Name: "Carousel"}}
+	want := []artist{{ID: "ar-1", Name: "CARNÚN", CoverArt: "ar-1"}, {ID: "ar-2", Name: "Carousel"}}
 	if !slices.Equal(artists, want) {
 		t.Errorf("artists = %+v, want %+v", artists, want)
 	}
