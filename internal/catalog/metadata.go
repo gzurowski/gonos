@@ -2,7 +2,6 @@ package catalog
 
 import (
 	"context"
-	"strings"
 
 	"github.com/gzurowski/gonos/internal/smapi"
 )
@@ -24,8 +23,8 @@ func (c *Catalog) GetMetadata(ctx context.Context, id string, index, count int) 
 //
 // See: https://docs.sonos.com/docs/getmetadata
 func (c *Catalog) GetMetadataRecursive(ctx context.Context, id string, index, count int) (smapi.GetMetadataResponse, error) {
-	directoryID, ok := strings.CutPrefix(id, "directory:")
-	if !ok || directoryID == "" {
+	prefix, directoryID := splitItemID(id)
+	if prefix != directoryPrefix {
 		return c.GetMetadata(ctx, id, index, count)
 	}
 	d, err := c.client.DirectoryContent(ctx, c.creds, directoryID)
@@ -40,7 +39,11 @@ func (c *Catalog) GetMetadataRecursive(ctx context.Context, id string, index, co
 //
 // See: https://docs.sonos.com/docs/getmediametadata
 func (c *Catalog) GetMediaMetadata(ctx context.Context, id string) (smapi.GetMediaMetadataResponse, error) {
-	item, err := c.track(ctx, id)
+	songID, ok := ParseTrackID(id)
+	if !ok {
+		return smapi.GetMediaMetadataResponse{}, smapi.ErrItemNotFound
+	}
+	item, err := c.track(ctx, songID)
 	if err != nil {
 		return smapi.GetMediaMetadataResponse{}, err
 	}
@@ -58,23 +61,23 @@ func (c *Catalog) GetExtendedMetadata(ctx context.Context, id string) (smapi.Get
 	return smapi.GetExtendedMetadataResponse{Result: item}, nil
 }
 
-// extendedItem returns the item with the given ID.
-// An ID that is not the ID of an artist, an album or a directory must be the ID of a track.
 func (c *Catalog) extendedItem(ctx context.Context, id string) (smapi.ExtendedMetadata, error) {
-	if artistID, ok := strings.CutPrefix(id, "artist:"); ok && artistID != "" {
-		return c.extendedArtist(ctx, artistID)
+	prefix, value := splitItemID(id)
+	switch prefix {
+	case artistPrefix:
+		return c.extendedArtist(ctx, value)
+	case albumPrefix:
+		return c.extendedAlbum(ctx, value)
+	case directoryPrefix:
+		return c.extendedDirectory(ctx, value)
+	case trackPrefix:
+		item, err := c.track(ctx, value)
+		if err != nil {
+			return smapi.ExtendedMetadata{}, err
+		}
+		return smapi.ExtendedMetadata{Metadata: &item}, nil
 	}
-	if albumID, ok := strings.CutPrefix(id, "album:"); ok && albumID != "" {
-		return c.extendedAlbum(ctx, albumID)
-	}
-	if directoryID, ok := strings.CutPrefix(id, "directory:"); ok && directoryID != "" {
-		return c.extendedDirectory(ctx, directoryID)
-	}
-	item, err := c.track(ctx, id)
-	if err != nil {
-		return smapi.ExtendedMetadata{}, err
-	}
-	return smapi.ExtendedMetadata{Metadata: &item}, nil
+	return smapi.ExtendedMetadata{}, smapi.ErrItemNotFound
 }
 
 // extendedArtist returns the item of the artist with the given Subsonic ID.
@@ -109,13 +112,7 @@ func (c *Catalog) extendedDirectory(ctx context.Context, directoryID string) (sm
 	return smapi.ExtendedMetadata{Collection: &item}, nil
 }
 
-// track returns the item of the track with the given ID, read from Subsonic.
-// Only "track:" + a Subsonic ID is the ID of a track.
-func (c *Catalog) track(ctx context.Context, id string) (smapi.MediaMetadata, error) {
-	songID, ok := strings.CutPrefix(id, "track:")
-	if !ok || songID == "" {
-		return smapi.MediaMetadata{}, smapi.ErrItemNotFound
-	}
+func (c *Catalog) track(ctx context.Context, songID string) (smapi.MediaMetadata, error) {
 	sg, err := c.client.Song(ctx, c.creds, songID)
 	if err != nil {
 		return smapi.MediaMetadata{}, err

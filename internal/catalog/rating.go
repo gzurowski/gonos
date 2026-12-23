@@ -3,7 +3,6 @@ package catalog
 import (
 	"context"
 	"fmt"
-	"strings"
 
 	"github.com/gzurowski/gonos/internal/smapi"
 	"github.com/gzurowski/gonos/internal/subsonic"
@@ -35,8 +34,8 @@ func rating(sg subsonic.Song) int {
 //
 // See: https://docs.sonos.com/docs/rateitem
 func (c *Catalog) RateItem(ctx context.Context, id string, rating int) (smapi.RateItemResponse, error) {
-	songID, ok := strings.CutPrefix(id, "track:")
-	if !ok || songID == "" {
+	songID, ok := ParseTrackID(id)
+	if !ok {
 		return smapi.RateItemResponse{}, smapi.ErrItemNotFound
 	}
 	return smapi.RateItemResponse{}, c.setRating(ctx, songID, rating)

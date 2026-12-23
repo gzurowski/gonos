@@ -181,6 +181,7 @@ func TestGetMediaURI(t *testing.T) {
 	}{
 		{"no base path", "https://gonos.example.com", "track:42", "https://gonos.example.com/stream/42"},
 		{"base path", "https://gonos.example.com/music", "track:42", "https://gonos.example.com/music/stream/42"},
+		{"ID with a colon", "https://gonos.example.com", "track:disc:42", "https://gonos.example.com/stream/disc:42"},
 		{"ID that a URL must escape", "https://gonos.example.com", "track:a/b?c d", "https://gonos.example.com/stream/a%2Fb%3Fc%20d"},
 	}
 	for _, tt := range tests {

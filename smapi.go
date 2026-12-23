@@ -5,9 +5,9 @@ import (
 	"encoding/hex"
 	"fmt"
 	"net/url"
-	"strings"
 	"time"
 
+	"github.com/gzurowski/gonos/internal/catalog"
 	"github.com/gzurowski/gonos/internal/smapi"
 )
 
@@ -84,9 +84,9 @@ func (s *server) getLastUpdate(now time.Time) smapi.GetLastUpdateResponse {
 //
 // See: https://docs.sonos.com/docs/getmediauri
 func (s *server) getMediaURI(token, id string) (smapi.GetMediaURIResponse, error) {
-	trackID, ok := strings.CutPrefix(id, "track:")
-	if !ok || trackID == "" || trackID == "." || trackID == ".." {
-		// Disallow relative paths like "." and ".."
+	trackID, ok := catalog.ParseTrackID(id)
+	// JoinPath treats dot segments as relative paths.
+	if !ok || trackID == "." || trackID == ".." {
 		return smapi.GetMediaURIResponse{}, smapi.ErrItemNotFound
 	}
 	// The ID is escaped, so that it stays one element of the path.

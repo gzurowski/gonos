@@ -16,43 +16,37 @@ func mapItems[T, U any](items []T, item func(T) U) []U {
 	return mapped
 }
 
-// artistItem returns the item for an artist.
-// It opens with the ID "artist:" + the Subsonic ID of the artist.
 func (c *Catalog) artistItem(a subsonic.Artist) smapi.MediaCollection {
 	return smapi.MediaCollection{
-		ID:          "artist:" + a.ID,
+		ID:          artistPrefix + a.ID,
 		ItemType:    smapi.ItemArtist,
 		Title:       a.Name,
 		AlbumArtURI: c.artURI(c.creds, a.CoverArt),
 	}
 }
 
-// albumItem returns the item for an album.
-// It opens with the ID "album:" + the Subsonic ID of the album.
 func (c *Catalog) albumItem(a subsonic.Album) smapi.MediaCollection {
 	return smapi.MediaCollection{
-		ID:          "album:" + a.ID,
+		ID:          albumPrefix + a.ID,
 		ItemType:    smapi.ItemAlbum,
 		Title:       a.Name,
 		Artist:      a.Artist,
-		ArtistID:    prefixedID("artist:", a.ArtistID),
+		ArtistID:    prefixedID(artistPrefix, a.ArtistID),
 		CanPlay:     true,
 		AlbumArtURI: c.artURI(c.creds, a.CoverArt),
 	}
 }
 
-// trackItem returns the item for a song.
-// It has the ID "track:" + the Subsonic ID of the song.
 func (c *Catalog) trackItem(sg subsonic.Song) smapi.MediaMetadata {
 	return smapi.MediaMetadata{
-		ID:       "track:" + sg.ID,
+		ID:       trackPrefix + sg.ID,
 		ItemType: smapi.ItemTrack,
 		Title:    sg.Title,
 		MimeType: mimeType(sg),
 		Track: smapi.TrackMetadata{
-			ArtistID:    prefixedID("artist:", sg.ArtistID),
+			ArtistID:    prefixedID(artistPrefix, sg.ArtistID),
 			Artist:      sg.Artist,
-			AlbumID:     prefixedID("album:", sg.AlbumID),
+			AlbumID:     prefixedID(albumPrefix, sg.AlbumID),
 			Album:       sg.Album,
 			Duration:    sg.Duration,
 			AlbumArtURI: c.artURI(c.creds, sg.CoverArt),
@@ -60,15 +54,6 @@ func (c *Catalog) trackItem(sg subsonic.Song) smapi.MediaMetadata {
 		},
 		Properties: []smapi.Property{{Name: ratingProperty, Value: strconv.Itoa(rating(sg))}},
 	}
-}
-
-// prefixedID returns the prefix + the Subsonic ID of an item.
-// Without a Subsonic ID it returns "", because the prefix alone is the ID of no item.
-func prefixedID(prefix, subsonicID string) string {
-	if subsonicID == "" {
-		return ""
-	}
-	return prefix + subsonicID
 }
 
 // sonosMimeTypes maps a type that a Subsonic server sends to the name
