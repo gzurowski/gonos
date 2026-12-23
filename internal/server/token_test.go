@@ -63,6 +63,7 @@ func TestOpenRejects(t *testing.T) {
 	}{
 		{"another secret", 2, storedToken},
 		{"not base64", 1, "not a token"},
+		{"a sealed cover", 1, storedSealedCover},
 		// I and J differ only in bits that the last character does not use.
 		{"stray bits in the last character", 1, strings.TrimSuffix(storedToken, "I") + "J"},
 	}

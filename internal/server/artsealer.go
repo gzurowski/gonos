@@ -2,8 +2,6 @@ package server
 
 import (
 	"crypto/cipher"
-	"encoding/json"
-	"fmt"
 
 	"github.com/gzurowski/gonos/internal/subsonic"
 )
@@ -38,27 +36,15 @@ func newArtSealer(secret []byte) (*artSealer, error) {
 
 // seal returns a sealed cover that holds the given credentials and cover art ID.
 func (as *artSealer) seal(creds subsonic.Credentials, coverArtID string) (string, error) {
-	plain, err := json.Marshal(artPayload{User: creds.User, Hash: creds.Hash, Salt: creds.Salt, Cover: coverArtID})
-	if err != nil {
-		return "", err
-	}
-	return sealEncoding.EncodeToString(as.aead.Seal(nil, nil, plain, nil)), nil
+	return sealPayload(as.aead, artPayload{User: creds.User, Hash: creds.Hash, Salt: creds.Salt, Cover: coverArtID})
 }
 
 // open returns the credentials and the cover art ID in sealedCover.
 // It fails unless seal made the value with the same secret.
 func (as *artSealer) open(sealedCover string) (subsonic.Credentials, string, error) {
-	sealed, err := sealEncoding.DecodeString(sealedCover)
-	if err != nil {
-		return subsonic.Credentials{}, "", err
-	}
-	plain, err := as.aead.Open(nil, nil, sealed, nil)
-	if err != nil {
-		return subsonic.Credentials{}, "", err
-	}
 	var p artPayload
-	if err := json.Unmarshal(plain, &p); err != nil {
-		return subsonic.Credentials{}, "", fmt.Errorf("decode payload: %w", err)
+	if err := openPayload(as.aead, sealedCover, &p); err != nil {
+		return subsonic.Credentials{}, "", err
 	}
 	return subsonic.Credentials{User: p.User, Hash: p.Hash, Salt: p.Salt}, p.Cover, nil
 }
