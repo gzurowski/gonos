@@ -119,6 +119,7 @@ func TestStreamRejectsDocument(t *testing.T) {
 	}{
 		{"error", "application/json", notFound, 70},
 		{"content type with a parameter", "application/json; charset=utf-8", notFound, 70},
+		{"malformed JSON", "application/json", "{", 0},
 		{"no error", "application/json", `{"subsonic-response":{"status":"ok","version":"1.16.1"}}`, 0},
 	}
 	for _, tt := range tests {

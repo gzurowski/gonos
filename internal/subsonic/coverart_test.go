@@ -15,7 +15,7 @@ func TestCoverArt(t *testing.T) {
 	var gotURL *url.URL
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotURL = r.URL
-		w.Header().Set("Content-Type", "image/jpeg")
+		w.Header().Set("Content-Type", "image/jpeg; name=cover.jpg")
 		io.WriteString(w, "image")
 	}))
 	defer srv.Close()

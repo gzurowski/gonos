@@ -2,10 +2,8 @@ package subsonic
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
-	"mime"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -53,14 +51,10 @@ func (c *Client) fetchCoverArt(ctx context.Context, creds Credentials, coverArtI
 	if resp.StatusCode != http.StatusOK {
 		return CoverArt{}, fmt.Errorf("HTTP status %s", resp.Status)
 	}
-	// Servers report an error with status 200 and a JSON document in place of the image.
-	if isJSON(resp.Header) {
-		if _, err := decodeResponse(resp.Body); err != nil {
-			return CoverArt{}, err
-		}
-		return CoverArt{}, errors.New("JSON document in place of an image")
+	mediaType, err := checkMediaResponse(resp, "an image")
+	if err != nil {
+		return CoverArt{}, err
 	}
-	mediaType, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type"))
 	if !strings.HasPrefix(mediaType, "image/") {
 		return CoverArt{}, fmt.Errorf("content type %q, want an image", mediaType)
 	}

@@ -2,7 +2,6 @@ package subsonic
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -44,13 +43,9 @@ func (c *Client) Stream(ctx context.Context, creds Credentials, songID, byteRang
 		resp.Body.Close()
 		return nil, fmt.Errorf("subsonic stream: HTTP status %s", resp.Status)
 	}
-	// Servers report an error with status 200 and a JSON document in place of the audio.
-	if isJSON(resp.Header) {
-		defer resp.Body.Close()
-		if _, err := decodeResponse(resp.Body); err != nil {
-			return nil, fmt.Errorf("subsonic stream: %w", err)
-		}
-		return nil, errors.New("subsonic stream: JSON document in place of audio")
+	if _, err := checkMediaResponse(resp, "audio"); err != nil {
+		resp.Body.Close()
+		return nil, fmt.Errorf("subsonic stream: %w", err)
 	}
 	return resp, nil
 }

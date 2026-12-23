@@ -1,5 +1,15 @@
 package subsonic
 
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"mime"
+	"net/http"
+)
+
+const maxResponseSize = 32 << 20 // 32 MiB
+
 // response is the content of an API response.
 // Besides the status, it holds the result of the endpoint that was called.
 //
@@ -98,4 +108,43 @@ type response struct {
 			IsDir bool `json:"isDir"`
 		} `json:"child"`
 	} `json:"directory"`
+}
+
+// decodeResponse reads the JSON document of an API response from r.
+// If the document reports an error, decodeResponse return it.
+func decodeResponse(r io.Reader) (*response, error) {
+	// Reading up to the end lets the connection be reused.
+	data, err := io.ReadAll(io.LimitReader(r, maxResponseSize+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > maxResponseSize {
+		return nil, fmt.Errorf("response exceeds %d bytes", maxResponseSize)
+	}
+	var body struct {
+		Response response `json:"subsonic-response"`
+	}
+	if err := json.Unmarshal(data, &body); err != nil {
+		return nil, fmt.Errorf("decode response: %w", err)
+	}
+	if e := body.Response.Error; e != nil {
+		return nil, e
+	}
+	if s := body.Response.Status; s != "ok" {
+		return nil, fmt.Errorf("status %q, want \"ok\"", s)
+	}
+	return &body.Response, nil
+}
+
+// Subsonic can return a JSON error with HTTP 200 instead of audio or cover art.
+// Only read the body for JSON. The caller owns the stream.
+func checkMediaResponse(resp *http.Response, want string) (string, error) {
+	mediaType, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type"))
+	if mediaType == "application/json" {
+		if _, err := decodeResponse(resp.Body); err != nil {
+			return "", err
+		}
+		return "", fmt.Errorf("JSON document in place of %s", want)
+	}
+	return mediaType, nil
 }
