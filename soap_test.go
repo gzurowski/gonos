@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -11,7 +10,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gzurowski/gonos/internal/smapi"
 	"github.com/gzurowski/gonos/internal/subsonic"
 )
 
@@ -413,30 +411,41 @@ func TestHandleSOAPGetMetadataNotFound(t *testing.T) {
 	}
 }
 
-func TestSubsonicFault(t *testing.T) {
-	// Arrange
-	missing := &subsonic.Error{Code: 10, Message: "Required parameter is missing"}
-	refused := errors.New("connection refused")
+func TestHandleSOAPSubsonicError(t *testing.T) {
 	tests := []struct {
 		name string
-		err  error
-		want error
+		body string
+		code int
+		want string
 	}{
-		{"wrong credentials", &subsonic.Error{Code: subsonic.CodeWrongCredentials}, smapi.ErrLoginUnauthorized},
-		{"not found", &subsonic.Error{Code: subsonic.CodeNotFound}, smapi.ErrItemNotFound},
-		{"wrapped by the client", fmt.Errorf("subsonic getArtists: %w", &subsonic.Error{Code: subsonic.CodeNotFound}), smapi.ErrItemNotFound},
-		{"another Subsonic error", missing, missing},
-		{"not from Subsonic", refused, refused},
-		{"no error", nil, nil},
+		{"wrong credentials", searchRequest("tracks", "song", 0, 10), subsonic.CodeWrongCredentials, "Client.LoginUnauthorized"},
+		{"not found", getMetadataRequest("album:42", 0, 10), subsonic.CodeNotFound, "Client.ItemNotFound"},
+		{"unknown error", rateItemRequest("track:42", 101), 10, "Server.ServiceUnknownError"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				fmt.Fprintf(w, `{"subsonic-response":{"status":"failed","error":{"code":%d,"message":"private detail"}}}`, tt.code)
+			}))
+			defer srv.Close()
+			s := &server{tokens: newTestTokenSealer(t, 1), subsonic: newTestSubsonicClient(t, srv.URL)}
+			rec := httptest.NewRecorder()
+			body := soapEnvelopeWithToken(storedToken, tt.body)
+			req := httptest.NewRequest(http.MethodPost, "/ws/sonos", strings.NewReader(body))
+
 			// Act
-			got := subsonicFault(tt.err)
+			s.routes().ServeHTTP(rec, req)
 
 			// Assert
-			if !errors.Is(got, tt.want) {
-				t.Errorf("fault = %v, want %v", got, tt.want)
+			if rec.Code != http.StatusInternalServerError {
+				t.Errorf("status %d, want %d", rec.Code, http.StatusInternalServerError)
+			}
+			if want := "<faultcode>" + tt.want + "</faultcode>"; !strings.Contains(rec.Body.String(), want) {
+				t.Errorf("body = %s, want it to contain %s", rec.Body, want)
+			}
+			if strings.Contains(rec.Body.String(), "private detail") {
+				t.Errorf("SOAP fault exposes the Subsonic error message: %s", rec.Body)
 			}
 		})
 	}

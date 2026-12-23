@@ -2,7 +2,6 @@ package main
 
 import (
 	"encoding/xml"
-	"errors"
 	"io"
 	"math"
 	"net/http"
@@ -12,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/gzurowski/gonos/internal/smapi"
+	"github.com/gzurowski/gonos/internal/subsonic"
 	"github.com/gzurowski/gonos/internal/subsonic/subsonictest"
 )
 
@@ -229,9 +229,7 @@ func TestGetMetadataAlbumListError(t *testing.T) {
 			_, err := s.getMetadata(t.Context(), testCreds, "albums:newest", 0, 1)
 
 			// Assert
-			if !errors.Is(err, smapi.ErrLoginUnauthorized) {
-				t.Errorf("err = %v, want %v", err, smapi.ErrLoginUnauthorized)
-			}
+			assertSubsonicError(t, err, subsonic.CodeWrongCredentials)
 		})
 	}
 }

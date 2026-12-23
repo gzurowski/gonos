@@ -23,8 +23,8 @@ func (s *server) handleSOAP(w http.ResponseWriter, r *http.Request) {
 	token, from := soapToken(headerToken, r)
 	addToRequestLine(r, slog.String("op", clip(req.XMLName.Local)), slog.String("token_from", from))
 	resp, err := s.dispatch(r.Context(), req, token)
+	err = subsonicFault(err)
 	if f, ok := errors.AsType[*smapi.Fault](err); ok {
-		// The operation chose this fault as its answer, so it is sent as it is.
 		slog.Debug("SOAP fault", "op", req.XMLName.Local, "code", f.Code)
 		writeSOAP(w, http.StatusInternalServerError, f)
 		return
@@ -50,7 +50,6 @@ func soapToken(headerToken string, r *http.Request) (token, from string) {
 }
 
 // dispatch runs the operation that req names and returns its response.
-// An error that is a fault is sent to Sonos. Any other error is only logged.
 func (s *server) dispatch(ctx context.Context, req smapi.Request, token string) (any, error) {
 	// These operations run without a token. The first two link the account,
 	// and getLastUpdate returns no user data.

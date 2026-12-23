@@ -15,7 +15,7 @@ import (
 func (s *server) getMetadata(ctx context.Context, creds subsonic.Credentials, id string, index, count int) (smapi.GetMetadataResponse, error) {
 	l, err := s.listPage(ctx, creds, id, index, count)
 	if err != nil {
-		return smapi.GetMetadataResponse{}, subsonicFault(err)
+		return smapi.GetMetadataResponse{}, err
 	}
 	return smapi.GetMetadataResponse{Result: l}, nil
 }
@@ -32,7 +32,7 @@ func (s *server) getMetadataRecursive(ctx context.Context, creds subsonic.Creden
 	}
 	l, err := s.directoryTrackList(ctx, creds, directoryID)
 	if err != nil {
-		return smapi.GetMetadataResponse{}, subsonicFault(err)
+		return smapi.GetMetadataResponse{}, err
 	}
 	return smapi.GetMetadataResponse{Result: page(l, index, count)}, nil
 }
@@ -84,7 +84,7 @@ func (s *server) extendedItem(ctx context.Context, creds subsonic.Credentials, i
 func (s *server) extendedArtist(ctx context.Context, creds subsonic.Credentials, artistID string) (smapi.ExtendedMetadata, error) {
 	a, err := s.subsonic.Artist(ctx, creds, artistID)
 	if err != nil {
-		return smapi.ExtendedMetadata{}, subsonicFault(err)
+		return smapi.ExtendedMetadata{}, err
 	}
 	return smapi.ExtendedMetadata{Collection: new(s.artistItem(creds, a))}, nil
 }
@@ -93,7 +93,7 @@ func (s *server) extendedArtist(ctx context.Context, creds subsonic.Credentials,
 func (s *server) extendedAlbum(ctx context.Context, creds subsonic.Credentials, albumID string) (smapi.ExtendedMetadata, error) {
 	a, err := s.subsonic.Album(ctx, creds, albumID)
 	if err != nil {
-		return smapi.ExtendedMetadata{}, subsonicFault(err)
+		return smapi.ExtendedMetadata{}, err
 	}
 	return smapi.ExtendedMetadata{Collection: new(s.albumItem(creds, a))}, nil
 }
@@ -103,7 +103,7 @@ func (s *server) extendedAlbum(ctx context.Context, creds subsonic.Credentials, 
 func (s *server) extendedDirectory(ctx context.Context, creds subsonic.Credentials, directoryID string) (smapi.ExtendedMetadata, error) {
 	d, err := s.subsonic.DirectoryContent(ctx, creds, directoryID)
 	if err != nil {
-		return smapi.ExtendedMetadata{}, subsonicFault(err)
+		return smapi.ExtendedMetadata{}, err
 	}
 	item := s.directoryItem(creds, d.Directory)
 	if len(d.Songs) > 0 {
@@ -121,7 +121,7 @@ func (s *server) track(ctx context.Context, creds subsonic.Credentials, id strin
 	}
 	sg, err := s.subsonic.Song(ctx, creds, songID)
 	if err != nil {
-		return smapi.MediaMetadata{}, subsonicFault(err)
+		return smapi.MediaMetadata{}, err
 	}
 	return s.trackItem(creds, sg), nil
 }
