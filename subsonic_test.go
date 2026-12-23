@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // newTestSubsonicClient returns a client for the server at rawURL.
@@ -1418,6 +1419,32 @@ func TestNowPlaying(t *testing.T) {
 		t.Errorf("path = %q, want %q", got.Path, want)
 	}
 	if want := "c=gonos&f=json&id=tr-7&s=def&submission=false&t=abc&u=bob&v=1.16.1"; got.RawQuery != want {
+		t.Errorf("query = %q, want %q", got.RawQuery, want)
+	}
+}
+
+func TestScrobble(t *testing.T) {
+	// Arrange
+	var got *url.URL
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = r.URL
+		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1"}}`)
+	}))
+	defer srv.Close()
+	c := newTestSubsonicClient(t, srv.URL)
+	playedAt := time.Date(2026, 12, 23, 12, 0, 0, 250_000_000, time.UTC)
+
+	// Act
+	err := c.scrobble(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "tr-7", playedAt)
+
+	// Assert: a finished play, with its start in milliseconds since 1970
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "/rest/scrobble"; got.Path != want {
+		t.Errorf("path = %q, want %q", got.Path, want)
+	}
+	if want := "c=gonos&f=json&id=tr-7&s=def&submission=true&t=abc&time=1798027200250&u=bob&v=1.16.1"; got.RawQuery != want {
 		t.Errorf("query = %q, want %q", got.RawQuery, want)
 	}
 }
