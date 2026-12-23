@@ -13,19 +13,19 @@ import (
 // musicFolderList returns the music folders, in the order of the server.
 // Each one opens with the ID "musicFolder:" + its number.
 // A single music folder gives the user no choice, so the list is its directories.
-func (c *Catalog) musicFolderList(ctx context.Context) (smapi.MediaList, error) {
+func (c *Catalog) musicFolderList(ctx context.Context, p pageRequest) (smapi.MediaList, error) {
 	folders, err := c.client.MusicFolders(ctx, c.creds)
 	if err != nil {
 		return smapi.MediaList{}, err
 	}
 	if len(folders) == 1 {
-		return c.musicFolderDirectoryList(ctx, folders[0].ID)
+		return c.musicFolderDirectoryList(ctx, folders[0].ID, p)
 	}
-	items := make([]smapi.MediaCollection, len(folders))
-	for i, f := range folders {
-		items[i] = smapi.MediaCollection{ID: "musicFolder:" + strconv.Itoa(f.ID), ItemType: smapi.ItemContainer, Title: f.Name}
-	}
-	return smapi.MediaList{Collections: items}, nil
+	return collectionPage(folders, p, musicFolderItem), nil
+}
+
+func musicFolderItem(f subsonic.MusicFolder) smapi.MediaCollection {
+	return smapi.MediaCollection{ID: "musicFolder:" + strconv.Itoa(f.ID), ItemType: smapi.ItemContainer, Title: f.Name}
 }
 
 // parseMusicFolderID returns the number in the ID of a music folder: "musicFolder:" + a number.
@@ -39,71 +39,49 @@ func parseMusicFolderID(id string) (int, bool) {
 	return n, err == nil
 }
 
-// musicFolderDirectoryList returns the directories at the top level of the music folder with the given number.
-// Subsonic has no pages for them, so every page reads the whole list.
-func (c *Catalog) musicFolderDirectoryList(ctx context.Context, musicFolderID int) (smapi.MediaList, error) {
+func (c *Catalog) musicFolderDirectoryList(ctx context.Context, musicFolderID int, p pageRequest) (smapi.MediaList, error) {
 	dirs, err := c.client.MusicFolderDirectories(ctx, c.creds, musicFolderID)
 	if err != nil {
 		return smapi.MediaList{}, err
 	}
-	return smapi.MediaList{Collections: c.directoryItems(dirs)}, nil
+	return collectionPage(dirs, p, c.directoryItem), nil
 }
 
-// directoryList returns the tracks and the directories in the directory with the given Subsonic ID.
-// Subsonic has no pages for a directory, so every page reads the whole directory.
-func (c *Catalog) directoryList(ctx context.Context, directoryID string) (smapi.MediaList, error) {
+func (c *Catalog) directoryListPage(ctx context.Context, directoryID string, p pageRequest) (smapi.MediaList, error) {
 	d, err := c.client.DirectoryContent(ctx, c.creds, directoryID)
 	if err != nil {
 		return smapi.MediaList{}, err
 	}
-	return smapi.MediaList{Metadata: c.trackItems(d.Songs), Collections: c.directoryItems(d.Directories)}, nil
-}
 
-// directoryTrackList returns the tracks in the directory with the given Subsonic ID, without its directories.
-func (c *Catalog) directoryTrackList(ctx context.Context, directoryID string) (smapi.MediaList, error) {
-	d, err := c.client.DirectoryContent(ctx, c.creds, directoryID)
-	if err != nil {
-		return smapi.MediaList{}, err
+	// Tracks come first so their positions match the recursive playback list.
+	list := c.trackPage(d.Songs, p)
+	list.Total += len(d.Directories)
+	dirs := window(d.Directories, pageRequest{
+		index: max(p.index-len(d.Songs), 0),
+		count: p.count - list.Count,
+	})
+	if len(dirs) == 0 {
+		return list, nil
 	}
-	return smapi.MediaList{Metadata: c.trackItems(d.Songs)}, nil
-}
+	list.Collections = mapItems(dirs, c.directoryItem)
+	list.Count += len(dirs)
 
-// directoryListPage returns the page of the directory with the given Subsonic ID that a request asks for.
-// A directory in the page that has tracks of its own goes out as an album.
-// Subsonic does not say in a list which directory has tracks, so gonos reads each directory
-// of the page: one more call for each, one after the other, and at most maxPageSize.
-func (c *Catalog) directoryListPage(ctx context.Context, directoryID string, index, count int) (smapi.MediaList, error) {
-	l, err := c.directoryList(ctx, directoryID)
-	if err != nil {
-		return smapi.MediaList{}, err
-	}
-	l = page(l, index, count)
-	// All calls share one time limit, so a slow server cannot hold the request for one timeout per directory.
+	// Each directory needs a separate call to check for tracks. All calls share one timeout.
 	ctx, cancel := context.WithTimeout(ctx, subsonic.RequestTimeout)
 	defer cancel()
-	for i, item := range l.Collections {
-		// Every container in the list of a directory is a directory.
-		d, err := c.client.DirectoryContent(ctx, c.creds, strings.TrimPrefix(item.ID, "directory:"))
+	for i, dir := range dirs {
+		child, err := c.client.DirectoryContent(ctx, c.creds, dir.ID)
 		if err != nil {
 			// After the time limit, every further call fails at once, so stop and send the rest as containers.
 			slog.Warn("directory kind check failed", "err", err)
 			break
 		}
-		if len(d.Songs) == 0 {
+		if len(child.Songs) == 0 {
 			continue
 		}
-		l.Collections[i] = c.directoryAlbumItem(item, d.Songs[0])
+		list.Collections[i] = c.directoryAlbumItem(list.Collections[i], child.Songs[0])
 	}
-	return l, nil
-}
-
-// directoryItems returns one item for each directory.
-func (c *Catalog) directoryItems(dirs []subsonic.Directory) []smapi.MediaCollection {
-	items := make([]smapi.MediaCollection, len(dirs))
-	for i, d := range dirs {
-		items[i] = c.directoryItem(d)
-	}
-	return items
+	return list, nil
 }
 
 // directoryItem returns the item for a directory.

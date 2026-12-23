@@ -46,124 +46,100 @@ var albumListTypes = map[string]bool{
 	"frequent":           true,
 }
 
-// listPage returns the page of the list with the given ID that a request asks for.
-// An album list can be very long, so Subsonic cuts its page.
-// gonos reads every other list as a whole and cuts the page itself.
-// A directory needs more calls, but only for the items in its page.
-func (c *Catalog) listPage(ctx context.Context, id string, index, count int) (smapi.MediaList, error) {
-	if listType, ok := strings.CutPrefix(id, "albums:"); ok && albumListTypes[listType] {
-		return c.albumListPage(ctx, subsonic.AlbumList{Type: listType}, index, count)
-	}
-	if name, ok := strings.CutPrefix(id, "genre:"); ok && name != "" {
-		return c.albumListPage(ctx, subsonic.AlbumList{Type: "byGenre", Genre: name}, index, count)
-	}
-	if directoryID, ok := strings.CutPrefix(id, "directory:"); ok && directoryID != "" {
-		return c.directoryListPage(ctx, directoryID, index, count)
-	}
-	l, err := c.list(ctx, id)
-	if err != nil {
-		return smapi.MediaList{}, err
-	}
-	return page(l, index, count), nil
-}
-
-// list returns the whole list with the given ID.
-// Only its items are set: page adds the numbers.
-func (c *Catalog) list(ctx context.Context, id string) (smapi.MediaList, error) {
+// Subsonic pages most album lists. The catalog pages the other lists locally.
+func (c *Catalog) listPage(ctx context.Context, id string, p pageRequest) (smapi.MediaList, error) {
 	switch id {
 	case "root":
-		return smapi.MediaList{Collections: rootMenu}, nil
+		return p.menu(rootMenu), nil
 	case "search":
-		return smapi.MediaList{Collections: searchMenu}, nil
+		return p.menu(searchMenu), nil
 	case "artists":
-		return c.artistList(ctx)
+		return c.artistList(ctx, p)
 	case "albums:random":
-		return c.randomAlbumList(ctx)
+		return c.randomAlbumList(ctx, p)
 	case "playlists":
-		return c.playlistList(ctx)
+		return c.playlistList(ctx, p)
 	case "genres":
-		return c.genreList(ctx)
+		return c.genreList(ctx, p)
 	case "folders":
-		return c.musicFolderList(ctx)
+		return c.musicFolderList(ctx, p)
+	}
+	if listType, ok := strings.CutPrefix(id, "albums:"); ok && albumListTypes[listType] {
+		return c.albumListPage(ctx, subsonic.AlbumList{Type: listType}, p)
+	}
+	if name, ok := strings.CutPrefix(id, "genre:"); ok && name != "" {
+		return c.albumListPage(ctx, subsonic.AlbumList{Type: "byGenre", Genre: name}, p)
+	}
+	if directoryID, ok := strings.CutPrefix(id, "directory:"); ok && directoryID != "" {
+		return c.directoryListPage(ctx, directoryID, p)
 	}
 	if artistID, ok := strings.CutPrefix(id, "artist:"); ok && artistID != "" {
-		return c.artistAlbumList(ctx, artistID)
+		return c.artistAlbumList(ctx, artistID, p)
 	}
 	if albumID, ok := strings.CutPrefix(id, "album:"); ok && albumID != "" {
-		return c.albumTrackList(ctx, albumID)
+		return c.albumTrackList(ctx, albumID, p)
 	}
 	if playlistID, ok := strings.CutPrefix(id, "playlist:"); ok && playlistID != "" {
-		return c.playlistTrackList(ctx, playlistID)
+		return c.playlistTrackList(ctx, playlistID, p)
 	}
 	if musicFolderID, ok := parseMusicFolderID(id); ok {
-		return c.musicFolderDirectoryList(ctx, musicFolderID)
+		return c.musicFolderDirectoryList(ctx, musicFolderID, p)
 	}
 	return smapi.MediaList{}, smapi.ErrItemNotFound
 }
 
-// artistList returns the artists of the user.
-// Subsonic has no pages for artists, so every page reads the whole list.
-func (c *Catalog) artistList(ctx context.Context) (smapi.MediaList, error) {
+func (c *Catalog) artistList(ctx context.Context, p pageRequest) (smapi.MediaList, error) {
 	artists, err := c.client.Artists(ctx, c.creds)
 	if err != nil {
 		return smapi.MediaList{}, err
 	}
-	return smapi.MediaList{Collections: c.artistItems(artists)}, nil
+	return collectionPage(artists, p, c.artistItem), nil
 }
 
-// genreList returns the genres that have albums, sorted by name.
-// Each one opens with the ID "genre:" + its name.
-func (c *Catalog) genreList(ctx context.Context) (smapi.MediaList, error) {
+func (c *Catalog) genreList(ctx context.Context, p pageRequest) (smapi.MediaList, error) {
 	genres, err := c.client.Genres(ctx, c.creds)
 	if err != nil {
 		return smapi.MediaList{}, err
 	}
+	genres = slices.DeleteFunc(genres, func(g subsonic.Genre) bool {
+		return g.Name == "" || g.AlbumCount <= 0 || len(g.Name) > maxIDLength-len("genre:")
+	})
 	slices.SortStableFunc(genres, func(a, b subsonic.Genre) int {
 		return cmp.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
 	})
-	var items []smapi.MediaCollection
-	for _, g := range genres {
-		id := "genre:" + g.Name
-		// The name comes from the tags of the music files, so it can have any length.
-		if g.Name == "" || g.AlbumCount <= 0 || len(id) > maxIDLength {
-			continue
-		}
-		items = append(items, smapi.MediaCollection{ID: id, ItemType: smapi.ItemAlbumList, Title: g.Name})
-	}
-	return smapi.MediaList{Collections: items}, nil
+	return collectionPage(genres, p, genreItem), nil
 }
 
-// playlistList returns the playlists that the user can play, in the order of the server.
-// Each one opens with the ID "playlist:" + its Subsonic ID.
-func (c *Catalog) playlistList(ctx context.Context) (smapi.MediaList, error) {
+func genreItem(g subsonic.Genre) smapi.MediaCollection {
+	return smapi.MediaCollection{ID: "genre:" + g.Name, ItemType: smapi.ItemAlbumList, Title: g.Name}
+}
+
+func (c *Catalog) playlistList(ctx context.Context, p pageRequest) (smapi.MediaList, error) {
 	playlists, err := c.client.Playlists(ctx, c.creds)
 	if err != nil {
 		return smapi.MediaList{}, err
 	}
-	var items []smapi.MediaCollection
-	for _, p := range playlists {
-		id := "playlist:" + p.ID
-		// Gonic builds the ID from the file name of the playlist, so it can have any length.
-		if len(id) > maxIDLength {
-			continue
-		}
-		items = append(items, smapi.MediaCollection{
-			ID:          id,
-			ItemType:    smapi.ItemPlaylist,
-			Title:       p.Name,
-			CanPlay:     true,
-			AlbumArtURI: c.artURI(c.creds, p.CoverArt),
-		})
-	}
-	return smapi.MediaList{Collections: items}, nil
+	// Gonic builds the ID from the file name of the playlist, so it can have any length.
+	playlists = slices.DeleteFunc(playlists, func(playlist subsonic.Playlist) bool {
+		return len(playlist.ID) > maxIDLength-len("playlist:")
+	})
+	return collectionPage(playlists, p, c.playlistItem), nil
 }
 
-// playlistTrackList returns the tracks of the playlist with the given Subsonic ID.
-// Subsonic has no pages for a playlist, so every page reads the whole playlist.
-func (c *Catalog) playlistTrackList(ctx context.Context, playlistID string) (smapi.MediaList, error) {
+func (c *Catalog) playlistItem(playlist subsonic.Playlist) smapi.MediaCollection {
+	return smapi.MediaCollection{
+		ID:          "playlist:" + playlist.ID,
+		ItemType:    smapi.ItemPlaylist,
+		Title:       playlist.Name,
+		CanPlay:     true,
+		AlbumArtURI: c.artURI(c.creds, playlist.CoverArt),
+	}
+}
+
+func (c *Catalog) playlistTrackList(ctx context.Context, playlistID string, p pageRequest) (smapi.MediaList, error) {
 	songs, err := c.client.PlaylistSongs(ctx, c.creds, playlistID)
 	if err != nil {
 		return smapi.MediaList{}, err
 	}
-	return smapi.MediaList{Metadata: c.trackItems(songs)}, nil
+	return c.trackPage(songs, p), nil
 }

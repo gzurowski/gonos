@@ -8,13 +8,12 @@ import (
 	"github.com/gzurowski/gonos/internal/subsonic"
 )
 
-// artistItems returns one item for each artist.
-func (c *Catalog) artistItems(artists []subsonic.Artist) []smapi.MediaCollection {
-	items := make([]smapi.MediaCollection, len(artists))
-	for i, a := range artists {
-		items[i] = c.artistItem(a)
+func mapItems[T, U any](items []T, item func(T) U) []U {
+	mapped := make([]U, len(items))
+	for i, v := range items {
+		mapped[i] = item(v)
 	}
-	return items
+	return mapped
 }
 
 // artistItem returns the item for an artist.
@@ -26,15 +25,6 @@ func (c *Catalog) artistItem(a subsonic.Artist) smapi.MediaCollection {
 		Title:       a.Name,
 		AlbumArtURI: c.artURI(c.creds, a.CoverArt),
 	}
-}
-
-// albumItems returns one item for each album.
-func (c *Catalog) albumItems(albums []subsonic.Album) []smapi.MediaCollection {
-	items := make([]smapi.MediaCollection, len(albums))
-	for i, a := range albums {
-		items[i] = c.albumItem(a)
-	}
-	return items
 }
 
 // albumItem returns the item for an album.
@@ -49,15 +39,6 @@ func (c *Catalog) albumItem(a subsonic.Album) smapi.MediaCollection {
 		CanPlay:     true,
 		AlbumArtURI: c.artURI(c.creds, a.CoverArt),
 	}
-}
-
-// trackItems returns one item for each song.
-func (c *Catalog) trackItems(songs []subsonic.Song) []smapi.MediaMetadata {
-	items := make([]smapi.MediaMetadata, len(songs))
-	for i, sg := range songs {
-		items[i] = c.trackItem(sg)
-	}
-	return items
 }
 
 // trackItem returns the item for a song.

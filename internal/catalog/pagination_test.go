@@ -1,14 +1,19 @@
 package catalog
 
 import (
+	"io"
 	"math"
+	"net/http"
+	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/gzurowski/gonos/internal/smapi"
+	"github.com/gzurowski/gonos/internal/subsonic"
 )
 
-func TestPage(t *testing.T) {
+func TestMenuPage(t *testing.T) {
 	items := []smapi.MediaCollection{{ID: "a"}, {ID: "b"}, {ID: "c"}, {ID: "d"}, {ID: "e"}}
 	tests := []struct {
 		name      string
@@ -34,7 +39,7 @@ func TestPage(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
-			got := page(smapi.MediaList{Collections: items}, tt.index, tt.count)
+			got := newPageRequest(tt.index, tt.count).menu(items)
 
 			// Assert
 			var ids []string
@@ -58,10 +63,17 @@ func TestPage(t *testing.T) {
 }
 
 func TestPageTracksBeforeContainers(t *testing.T) {
-	l := smapi.MediaList{
-		Metadata:    []smapi.MediaMetadata{{ID: "x"}, {ID: "y"}, {ID: "z"}},
-		Collections: []smapi.MediaCollection{{ID: "a"}, {ID: "b"}, {ID: "c"}},
-	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		id := r.URL.Query().Get("id")
+		if id != "parent" {
+			io.WriteString(w, `{"subsonic-response":{"status":"ok","directory":{"id":"`+id+`"}}}`)
+			return
+		}
+		io.WriteString(w, `{"subsonic-response":{"status":"ok","directory":{"id":"parent","child":[`+
+			`{"id":"a","coverArt":"a","isDir":true},{"id":"b","coverArt":"b","isDir":true},{"id":"c","coverArt":"c","isDir":true},`+
+			`{"id":"x","coverArt":"x"},{"id":"y","coverArt":"y"},{"id":"z","coverArt":"z"}]}}}`)
+	}))
+	defer srv.Close()
 	tests := []struct {
 		name    string
 		index   int
@@ -73,22 +85,38 @@ func TestPageTracksBeforeContainers(t *testing.T) {
 		{"containers only", 4, 5, []string{"b", "c"}},
 		{"whole list", 0, 100, []string{"x", "y", "z", "a", "b", "c"}},
 		{"index at the end", 6, 2, nil},
+		{"largest index and count", math.MaxInt, math.MaxInt, nil},
+		{"zero count", 1, 0, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			c := newTestCatalog(t, srv.URL)
+			var covers []string
+			c.artURI = func(creds subsonic.Credentials, id string) string {
+				covers = append(covers, id)
+				return testArtURI(creds, id)
+			}
+
 			// Act
-			got := page(l, tt.index, tt.count)
+			resp, err := c.GetMetadata(t.Context(), "directory:parent", tt.index, tt.count)
 
 			// Assert
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := resp.Result
 			var ids []string
 			for _, item := range got.Metadata {
-				ids = append(ids, item.ID)
+				ids = append(ids, strings.TrimPrefix(item.ID, "track:"))
 			}
 			for _, item := range got.Collections {
-				ids = append(ids, item.ID)
+				ids = append(ids, strings.TrimPrefix(item.ID, "directory:"))
 			}
 			if !slices.Equal(ids, tt.wantIDs) {
 				t.Errorf("items = %q, want %q", ids, tt.wantIDs)
+			}
+			if !slices.Equal(covers, tt.wantIDs) {
+				t.Errorf("covers = %q, want %q", covers, tt.wantIDs)
 			}
 			if got.Index != tt.index || got.Count != len(tt.wantIDs) || got.Total != 6 {
 				t.Errorf("index, count, total = %d, %d, %d, want %d, %d, 6", got.Index, got.Count, got.Total, tt.index, len(tt.wantIDs))
@@ -102,7 +130,7 @@ func TestPageMaxSize(t *testing.T) {
 	items := make([]smapi.MediaCollection, maxPageSize+1)
 
 	// Act
-	got := page(smapi.MediaList{Collections: items}, 0, len(items))
+	got := newPageRequest(0, len(items)).menu(items)
 
 	// Assert
 	if got.Count != maxPageSize || len(got.Collections) != maxPageSize {
@@ -115,7 +143,7 @@ func TestPageMaxSize(t *testing.T) {
 
 func TestPageEmptyList(t *testing.T) {
 	// Act
-	got := page(smapi.MediaList{}, 0, 100)
+	got := newPageRequest(0, 100).menu(nil)
 
 	// Assert
 	if got.Count != 0 || got.Total != 0 || len(got.Collections) != 0 || len(got.Metadata) != 0 {
