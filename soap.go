@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/gzurowski/gonos/internal/catalog"
 	"github.com/gzurowski/gonos/internal/smapi"
 	"github.com/gzurowski/gonos/internal/subsonic"
 )
@@ -66,22 +67,23 @@ func (s *server) dispatch(ctx context.Context, req smapi.Request, token string) 
 	if err != nil {
 		return nil, err
 	}
+	c := catalog.New(s.subsonic, creds, s.artURI)
 	switch req.XMLName.Local {
 	case "getExtendedMetadata":
-		return s.getExtendedMetadata(ctx, creds, req.ID)
+		return c.GetExtendedMetadata(ctx, req.ID)
 	case "getMediaMetadata":
-		return s.getMediaMetadata(ctx, creds, req.ID)
+		return c.GetMediaMetadata(ctx, req.ID)
 	case "getMediaURI":
 		return s.getMediaURI(token, req.ID)
 	case "getMetadata":
 		if req.Recursive {
-			return s.getMetadataRecursive(ctx, creds, req.ID, req.Index, req.Count)
+			return c.GetMetadataRecursive(ctx, req.ID, req.Index, req.Count)
 		}
-		return s.getMetadata(ctx, creds, req.ID, req.Index, req.Count)
+		return c.GetMetadata(ctx, req.ID, req.Index, req.Count)
 	case "rateItem":
-		return s.rateItem(ctx, creds, req.ID, req.Rating)
+		return c.RateItem(ctx, req.ID, req.Rating)
 	case "search":
-		return s.search(ctx, creds, req.ID, req.Term, req.Index, req.Count)
+		return c.Search(ctx, req.ID, req.Term, req.Index, req.Count)
 	}
 	return nil, errors.New("unsupported operation")
 }

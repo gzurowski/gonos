@@ -1,4 +1,4 @@
-package main
+package catalog
 
 import (
 	"encoding/xml"
@@ -31,16 +31,16 @@ func TestRateItem(t *testing.T) {
 				io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1"}}`)
 			}))
 			defer srv.Close()
-			s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
+			c := newTestCatalog(t, srv.URL)
 
 			// Act
-			resp, err := s.rateItem(t.Context(), testCreds, "track:tr-7", tt.rating)
+			resp, err := c.RateItem(t.Context(), "track:tr-7", tt.rating)
 			if err != nil {
 				t.Fatal(err)
 			}
 			got, err := xml.Marshal(resp)
 
-			// Assert: Subsonic changes the star of the song in the ID, as the user in the token
+			// Assert
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -74,8 +74,8 @@ func TestRateItemRejectsID(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// Act: a server without a Subsonic client, so a call would fail the test
-			_, err := (&server{}).rateItem(t.Context(), subsonic.Credentials{}, tt.id, 101)
+			// Act
+			_, err := new(Catalog).RateItem(t.Context(), tt.id, 101)
 
 			// Assert
 			if !errors.Is(err, smapi.ErrItemNotFound) {
@@ -97,8 +97,8 @@ func TestRateItemRejectsRating(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// Act: a server without a Subsonic client, so a call would fail the test
-			_, err := (&server{}).rateItem(t.Context(), subsonic.Credentials{}, "track:tr-7", tt.rating)
+			// Act
+			_, err := new(Catalog).RateItem(t.Context(), "track:tr-7", tt.rating)
 
 			// Assert: Sonos gets the generic fault, and the log gets the cause
 			if _, isFault := errors.AsType[*smapi.Fault](err); err == nil || isFault {
@@ -114,12 +114,12 @@ func TestRateItemSubsonicError(t *testing.T) {
 		io.WriteString(w, `{"subsonic-response":{"status":"failed","version":"1.16.1","error":{"code":40,"message":"Wrong username or password"}}}`)
 	}))
 	defer srv.Close()
-	s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
+	c := newTestCatalog(t, srv.URL)
 
 	for _, rating := range []int{100, 101} {
 		t.Run(strconv.Itoa(rating), func(t *testing.T) {
 			// Act
-			_, err := s.rateItem(t.Context(), testCreds, "track:tr-7", rating)
+			_, err := c.RateItem(t.Context(), "track:tr-7", rating)
 
 			// Assert
 			assertSubsonicError(t, err, subsonic.CodeWrongCredentials)

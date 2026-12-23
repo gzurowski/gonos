@@ -1,4 +1,4 @@
-package main
+package catalog
 
 import "github.com/gzurowski/gonos/internal/smapi"
 

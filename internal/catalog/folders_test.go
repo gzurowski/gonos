@@ -1,4 +1,4 @@
-package main
+package catalog
 
 import (
 	"encoding/xml"
@@ -19,10 +19,10 @@ func TestGetMetadataMusicFolders(t *testing.T) {
 			`{"id":1,"name":"Audiobooks"}]}}}`)
 	}))
 	defer srv.Close()
-	s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
+	c := newTestCatalog(t, srv.URL)
 
 	// Act
-	resp, err := s.getMetadata(t.Context(), testCreds, "folders", 0, 100)
+	resp, err := c.GetMetadata(t.Context(), "folders", 0, 100)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,10 +56,10 @@ func TestGetMetadataSingleMusicFolder(t *testing.T) {
 	})
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
-	s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
+	c := newTestCatalog(t, srv.URL)
 
 	// Act
-	resp, err := s.getMetadata(t.Context(), testCreds, "folders", 0, 100)
+	resp, err := c.GetMetadata(t.Context(), "folders", 0, 100)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,10 +87,10 @@ func TestGetMetadataNoMusicFolders(t *testing.T) {
 		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","musicFolders":{}}}`)
 	}))
 	defer srv.Close()
-	s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
+	c := newTestCatalog(t, srv.URL)
 
 	// Act
-	resp, err := s.getMetadata(t.Context(), testCreds, "folders", 0, 100)
+	resp, err := c.GetMetadata(t.Context(), "folders", 0, 100)
 
 	// Assert
 	if err != nil {
@@ -118,8 +118,8 @@ func TestGetMetadataMusicFolderDirectories(t *testing.T) {
 	})
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
-	s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
-	folders, err := s.getMetadata(t.Context(), testCreds, "folders", 0, 100)
+	c := newTestCatalog(t, srv.URL)
+	folders, err := c.GetMetadata(t.Context(), "folders", 0, 100)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,7 +128,7 @@ func TestGetMetadataMusicFolderDirectories(t *testing.T) {
 	}
 
 	// Act: open the second music folder with the ID from the list
-	resp, err := s.getMetadata(t.Context(), testCreds, folders.Result.Collections[1].ID, 0, 100)
+	resp, err := c.GetMetadata(t.Context(), folders.Result.Collections[1].ID, 0, 100)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -159,10 +159,10 @@ func TestGetMetadataMusicFolderDirectoryKinds(t *testing.T) {
 			`{"name":"I","artist":[{"id":"al-4","name":"IOK-1"}]}]}}}`)
 	}))
 	defer srv.Close()
-	s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
+	c := newTestCatalog(t, srv.URL)
 
 	// Act
-	resp, err := s.getMetadata(t.Context(), testCreds, "musicFolder:1", 0, 100)
+	resp, err := c.GetMetadata(t.Context(), "musicFolder:1", 0, 100)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -225,10 +225,10 @@ func TestGetMetadataDirectoryKinds(t *testing.T) {
 				io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","directory":{"id":"`+id+`","child":[`+children[id]+`]}}}`)
 			}))
 			defer srv.Close()
-			s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
+			c := newTestCatalog(t, srv.URL)
 
 			// Act
-			resp, err := s.getMetadata(t.Context(), testCreds, "directory:al-3", tt.index, tt.count)
+			resp, err := c.GetMetadata(t.Context(), "directory:al-3", tt.index, tt.count)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -267,10 +267,10 @@ func TestGetMetadataDirectoryKindError(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
-	s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
+	c := newTestCatalog(t, srv.URL)
 
 	// Act
-	resp, err := s.getMetadata(t.Context(), testCreds, "directory:al-3", 0, 100)
+	resp, err := c.GetMetadata(t.Context(), "directory:al-3", 0, 100)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -311,10 +311,10 @@ func TestGetMetadataDirectory(t *testing.T) {
 			`"track":1,"duration":215,"contentType":"audio/flac"}]}}}`)
 	}))
 	defer srv.Close()
-	s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
+	c := newTestCatalog(t, srv.URL)
 
 	// Act
-	resp, err := s.getMetadata(t.Context(), testCreds, "directory:al-3", 0, 100)
+	resp, err := c.GetMetadata(t.Context(), "directory:al-3", 0, 100)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -350,15 +350,15 @@ func TestGetMetadataDirectoryTrackPositions(t *testing.T) {
 			`{"id":"tr-8","title":"First Song","isDir":false},{"id":"tr-9","title":"Second Song","isDir":false}]}}}`)
 	}))
 	defer srv.Close()
-	s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
+	c := newTestCatalog(t, srv.URL)
 
 	for index, want := range []string{"track:tr-8", "track:tr-9"} {
 		// Act: the list that the user sees, and the flat list that Sonos plays
-		seen, err := s.getMetadata(t.Context(), testCreds, "directory:al-3", index, 1)
+		seen, err := c.GetMetadata(t.Context(), "directory:al-3", index, 1)
 		if err != nil {
 			t.Fatal(err)
 		}
-		played, err := s.getMetadataRecursive(t.Context(), testCreds, "directory:al-3", index, 1)
+		played, err := c.GetMetadataRecursive(t.Context(), "directory:al-3", index, 1)
 		if err != nil {
 			t.Fatal(err)
 		}

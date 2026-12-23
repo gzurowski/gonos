@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -27,13 +26,6 @@ func testURL(t *testing.T, rawURL string) *url.URL {
 func newTestSubsonicClient(t *testing.T, rawURL string) *subsonic.Client {
 	t.Helper()
 	return subsonic.NewClient(testURL(t, rawURL))
-}
-
-func assertSubsonicError(t *testing.T, err error, wantCode int) {
-	t.Helper()
-	if e, ok := errors.AsType[*subsonic.Error](err); !ok || e.Code != wantCode {
-		t.Errorf("error = %v, want Subsonic error code %d", err, wantCode)
-	}
 }
 
 // newTestServer returns a server with the public URL rawURL.
