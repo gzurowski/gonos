@@ -1035,7 +1035,7 @@ func TestDirectoryContent(t *testing.T) {
 			c := newTestSubsonicClient(t, srv.URL)
 
 			// Act
-			dirs, songs, err := c.directoryContent(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "al-3")
+			d, err := c.directoryContent(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "al-3")
 
 			// Assert
 			if err != nil {
@@ -1047,13 +1047,33 @@ func TestDirectoryContent(t *testing.T) {
 			if id := got.Query().Get("id"); id != "al-3" {
 				t.Errorf("id = %q, want %q", id, "al-3")
 			}
-			if !slices.Equal(dirs, tt.wantDirs) {
-				t.Errorf("directories = %v, want %v", dirs, tt.wantDirs)
+			if want := (directory{ID: "al-3", Name: "CARNÚN"}); d.directory != want {
+				t.Errorf("directory = %+v, want %+v", d.directory, want)
 			}
-			if !slices.Equal(songs, tt.wantSongs) {
-				t.Errorf("songs = %+v, want %+v", songs, tt.wantSongs)
+			if !slices.Equal(d.dirs, tt.wantDirs) {
+				t.Errorf("directories = %v, want %v", d.dirs, tt.wantDirs)
+			}
+			if !slices.Equal(d.songs, tt.wantSongs) {
+				t.Errorf("songs = %+v, want %+v", d.songs, tt.wantSongs)
 			}
 		})
+	}
+}
+
+func TestDirectoryContentRejectsEmptyResponse(t *testing.T) {
+	// Arrange: an answer that is not an error and has no directory
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1"}}`)
+	}))
+	defer srv.Close()
+	c := newTestSubsonicClient(t, srv.URL)
+
+	// Act
+	_, err := c.directoryContent(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "al-3")
+
+	// Assert
+	if err == nil {
+		t.Error("err = nil, want an error")
 	}
 }
 

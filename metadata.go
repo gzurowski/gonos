@@ -528,20 +528,20 @@ func (s *server) musicFolderDirectoryList(ctx context.Context, creds credentials
 // directoryList returns the tracks and the directories in the directory with the given Subsonic ID.
 // Subsonic has no pages for a directory, so every page reads the whole directory.
 func (s *server) directoryList(ctx context.Context, creds credentials, directoryID string) (mediaList, error) {
-	dirs, songs, err := s.subsonic.directoryContent(ctx, creds, directoryID)
+	d, err := s.subsonic.directoryContent(ctx, creds, directoryID)
 	if err != nil {
 		return mediaList{}, err
 	}
-	return mediaList{Metadata: s.trackItems(creds, songs), Collections: directoryItems(dirs)}, nil
+	return mediaList{Metadata: s.trackItems(creds, d.songs), Collections: directoryItems(d.dirs)}, nil
 }
 
 // directoryTrackList returns the tracks in the directory with the given Subsonic ID, without its directories.
 func (s *server) directoryTrackList(ctx context.Context, creds credentials, directoryID string) (mediaList, error) {
-	_, songs, err := s.subsonic.directoryContent(ctx, creds, directoryID)
+	d, err := s.subsonic.directoryContent(ctx, creds, directoryID)
 	if err != nil {
 		return mediaList{}, err
 	}
-	return mediaList{Metadata: s.trackItems(creds, songs)}, nil
+	return mediaList{Metadata: s.trackItems(creds, d.songs)}, nil
 }
 
 // directoryListPage returns the page of the directory with the given Subsonic ID that a request asks for.
@@ -559,16 +559,16 @@ func (s *server) directoryListPage(ctx context.Context, creds credentials, direc
 	defer cancel()
 	for i, item := range l.Collections {
 		// Every container in the list of a directory is a directory.
-		_, songs, err := s.subsonic.directoryContent(ctx, creds, strings.TrimPrefix(item.ID, "directory:"))
+		d, err := s.subsonic.directoryContent(ctx, creds, strings.TrimPrefix(item.ID, "directory:"))
 		if err != nil {
 			// After the time limit, every further call fails at once, so stop and send the rest as containers.
 			slog.Warn("directory kind check failed", "err", err)
 			break
 		}
-		if len(songs) == 0 {
+		if len(d.songs) == 0 {
 			continue
 		}
-		l.Collections[i] = directoryAlbumItem(item, songs[0])
+		l.Collections[i] = directoryAlbumItem(item, d.songs[0])
 	}
 	return l, nil
 }

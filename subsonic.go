@@ -166,6 +166,7 @@ type subsonicResponse struct {
 	//
 	// See: https://opensubsonic.github.io/docs/responses/directory/
 	Directory struct {
+		directory
 		Child []struct {
 			song
 			// IsDir marks a directory, which has its name in the title.
@@ -263,6 +264,14 @@ type directory struct {
 	// AlbumCount is the number of directories in the directory (optional).
 	// Gonic sends it in the answer of getIndexes. OpenSubsonic does not define the field.
 	AlbumCount *int `json:"albumCount"`
+}
+
+// musicDirectory is one directory with its content: its directories and its songs,
+// each list in the order of the server.
+type musicDirectory struct {
+	directory
+	dirs  []directory
+	songs []song
 }
 
 // coverArt is a cover image.
@@ -562,25 +571,27 @@ func (c *subsonicClient) musicFolderDirectories(ctx context.Context, creds crede
 	return all, nil
 }
 
-// directoryContent returns the directories and the songs in the directory with the given ID,
-// each list in the order of the server.
+// directoryContent returns the directory with the given ID and its content.
 //
 // See: https://opensubsonic.github.io/docs/endpoints/getmusicdirectory/
-func (c *subsonicClient) directoryContent(ctx context.Context, creds credentials, directoryID string) ([]directory, []song, error) {
+func (c *subsonicClient) directoryContent(ctx context.Context, creds credentials, directoryID string) (musicDirectory, error) {
 	resp, err := c.get(ctx, creds, "getMusicDirectory", url.Values{"id": {directoryID}})
 	if err != nil {
-		return nil, nil, err
+		return musicDirectory{}, err
 	}
-	var dirs []directory
-	var songs []song
+
+	if resp.Directory.ID == "" {
+		return musicDirectory{}, errors.New("subsonic getMusicDirectory: no directory in the response")
+	}
+	d := musicDirectory{directory: resp.Directory.directory}
 	for _, child := range resp.Directory.Child {
 		if child.IsDir {
-			dirs = append(dirs, directory{ID: child.ID, Name: child.Title})
+			d.dirs = append(d.dirs, directory{ID: child.ID, Name: child.Title})
 			continue
 		}
-		songs = append(songs, child.song)
+		d.songs = append(d.songs, child.song)
 	}
-	return dirs, songs, nil
+	return d, nil
 }
 
 // streamStatuses are the HTTP statuses of a stream that a player can use.
