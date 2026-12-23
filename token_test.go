@@ -23,10 +23,9 @@ func newTestTokenSealer(t *testing.T, b byte) *tokenSealer {
 func TestSealOpen(t *testing.T) {
 	// Arrange
 	ts := newTestTokenSealer(t, 1)
-	want := credentials{user: "bob", hash: "abc", salt: "def"}
 
 	// Act
-	token, err := ts.seal(want)
+	token, err := ts.seal(testCreds)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,8 +35,8 @@ func TestSealOpen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got != want {
-		t.Errorf("credentials = %+v, want %+v", got, want)
+	if got != testCreds {
+		t.Errorf("credentials = %+v, want %+v", got, testCreds)
 	}
 }
 
@@ -52,8 +51,8 @@ func TestOpenStoredToken(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := (credentials{user: "bob", hash: "abc", salt: "def"}); got != want {
-		t.Errorf("credentials = %+v, want %+v", got, want)
+	if got != testCreds {
+		t.Errorf("credentials = %+v, want %+v", got, testCreds)
 	}
 }
 

@@ -15,6 +15,8 @@ import (
 	"testing"
 
 	"github.com/gzurowski/gonos/internal/smapi"
+	"github.com/gzurowski/gonos/internal/subsonic"
+	"github.com/gzurowski/gonos/internal/subsonic/subsonictest"
 )
 
 func TestGetMetadataRoot(t *testing.T) {
@@ -22,7 +24,7 @@ func TestGetMetadataRoot(t *testing.T) {
 	s := &server{}
 
 	// Act: the first two entries of the root menu
-	resp, err := s.getMetadata(t.Context(), credentials{}, "root", 0, 2)
+	resp, err := s.getMetadata(t.Context(), subsonic.Credentials{}, "root", 0, 2)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +68,7 @@ func TestGetMetadataRejects(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
-			_, err := (&server{}).getMetadata(t.Context(), credentials{}, tt.id, 0, 100)
+			_, err := (&server{}).getMetadata(t.Context(), subsonic.Credentials{}, tt.id, 0, 100)
 
 			// Assert
 			if !errors.Is(err, smapi.ErrItemNotFound) {
@@ -89,7 +91,7 @@ func TestGetMetadataArtists(t *testing.T) {
 	s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
 
 	// Act: the second artist only
-	resp, err := s.getMetadata(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "artists", 1, 1)
+	resp, err := s.getMetadata(t.Context(), testCreds, "artists", 1, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,7 +125,7 @@ func TestGetMetadataArtistAlbums(t *testing.T) {
 	s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
 
 	// Act: the second album only
-	resp, err := s.getMetadata(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "artist:16", 1, 1)
+	resp, err := s.getMetadata(t.Context(), testCreds, "artist:16", 1, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -160,7 +162,7 @@ func TestGetMetadataAlbumTracks(t *testing.T) {
 	s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
 
 	// Act: the second track only
-	resp, err := s.getMetadata(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "album:al-1", 1, 1)
+	resp, err := s.getMetadata(t.Context(), testCreds, "album:al-1", 1, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -187,13 +189,13 @@ func TestGetMetadataAlbumTracks(t *testing.T) {
 
 func TestGetMetadataAlbumList(t *testing.T) {
 	// Arrange
-	fake := &fakeAlbumList{albums: 3}
+	fake := &subsonictest.AlbumList{Total: 3}
 	srv := httptest.NewServer(fake)
 	defer srv.Close()
 	s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
 
 	// Act: the second album only
-	resp, err := s.getMetadata(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "albums:newest", 1, 1)
+	resp, err := s.getMetadata(t.Context(), testCreds, "albums:newest", 1, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -203,7 +205,7 @@ func TestGetMetadataAlbumList(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, query := range fake.calls {
+	for _, query := range fake.Calls {
 		if listType := query.Get("type"); listType != "newest" {
 			t.Errorf("type = %q, want %q", listType, "newest")
 		}
@@ -252,13 +254,13 @@ func TestGetMetadataAlbumListPages(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			fake := &fakeAlbumList{albums: tt.albums}
+			fake := &subsonictest.AlbumList{Total: tt.albums}
 			srv := httptest.NewServer(fake)
 			defer srv.Close()
 			s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
 
 			// Act
-			resp, err := s.getMetadata(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "albums:starred", tt.index, tt.count)
+			resp, err := s.getMetadata(t.Context(), testCreds, "albums:starred", tt.index, tt.count)
 
 			// Assert
 			if err != nil {
@@ -276,13 +278,13 @@ func TestGetMetadataAlbumListPages(t *testing.T) {
 			if !slices.Equal(got.Collections, want) {
 				t.Errorf("got %d albums, want the %d from %d on in the order of the list", len(got.Collections), tt.wantCount, tt.wantIndex)
 			}
-			if len(fake.calls) == 0 || len(fake.calls) > tt.maxCalls {
-				t.Fatalf("%d calls, want 1 to %d", len(fake.calls), tt.maxCalls)
+			if len(fake.Calls) == 0 || len(fake.Calls) > tt.maxCalls {
+				t.Fatalf("%d calls, want 1 to %d", len(fake.Calls), tt.maxCalls)
 			}
-			if first := fake.calls[0].Get("size") + " from " + fake.calls[0].Get("offset"); first != tt.wantFirst {
+			if first := fake.Calls[0].Get("size") + " from " + fake.Calls[0].Get("offset"); first != tt.wantFirst {
 				t.Errorf("first call = %q, want %q", first, tt.wantFirst)
 			}
-			for _, query := range fake.calls {
+			for _, query := range fake.Calls {
 				if listType := query.Get("type"); listType != "starred" {
 					t.Errorf("type = %q, want %q", listType, "starred")
 				}
@@ -309,13 +311,13 @@ func TestGetMetadataAlbumListError(t *testing.T) {
 					io.WriteString(w, `{"subsonic-response":{"status":"failed","version":"1.16.1","error":{"code":40,"message":"Wrong username or password"}}}`)
 					return
 				}
-				io.WriteString(w, albumListJSON(0, 1))
+				io.WriteString(w, subsonictest.AlbumListJSON(0, 1))
 			}))
 			defer srv.Close()
 			s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
 
 			// Act
-			_, err := s.getMetadata(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "albums:newest", 0, 1)
+			_, err := s.getMetadata(t.Context(), testCreds, "albums:newest", 0, 1)
 
 			// Assert
 			if !errors.Is(err, smapi.ErrLoginUnauthorized) {
@@ -341,13 +343,13 @@ func TestGetMetadataRandomAlbums(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			fake := &fakeAlbumList{albums: tt.albums}
+			fake := &subsonictest.AlbumList{Total: tt.albums}
 			srv := httptest.NewServer(fake)
 			defer srv.Close()
 			s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
 
 			// Act
-			resp, err := s.getMetadata(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "albums:random", tt.index, tt.count)
+			resp, err := s.getMetadata(t.Context(), testCreds, "albums:random", tt.index, tt.count)
 
 			// Assert: one call for the largest page, whatever the request asks for
 			if err != nil {
@@ -360,10 +362,10 @@ func TestGetMetadataRandomAlbums(t *testing.T) {
 			if len(got.Collections) != tt.wantCount {
 				t.Errorf("got %d albums, want %d", len(got.Collections), tt.wantCount)
 			}
-			if len(fake.calls) != 1 {
-				t.Fatalf("%d calls, want 1", len(fake.calls))
+			if len(fake.Calls) != 1 {
+				t.Fatalf("%d calls, want 1", len(fake.Calls))
 			}
-			query := fake.calls[0]
+			query := fake.Calls[0]
 			if listType, size, offset := query.Get("type"), query.Get("size"), query.Get("offset"); listType != "random" || size != "100" || offset != "0" {
 				t.Errorf("call for %s albums from %s of the type %q, want 100 from 0 of the type %q", size, offset, listType, "random")
 			}
@@ -383,7 +385,7 @@ func TestGetMetadataGenres(t *testing.T) {
 	s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
 
 	// Act: the second genre only
-	resp, err := s.getMetadata(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "genres", 1, 1)
+	resp, err := s.getMetadata(t.Context(), testCreds, "genres", 1, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -407,17 +409,17 @@ func TestGetMetadataGenreItems(t *testing.T) {
 	longName := strings.Repeat("x", maxIDLength-len("genre:"))
 	tests := []struct {
 		name   string
-		genres []genre  // in the order of the server
-		want   []string // IDs
+		genres []subsonic.Genre // in the order of the server
+		want   []string         // IDs
 	}{
-		{"sorted by name, without regard to case", []genre{{"Rock", 1}, {"ambient", 1}, {"Blues", 1}}, []string{"genre:ambient", "genre:Blues", "genre:Rock"}},
-		{"genre without albums", []genre{{"Live", 0}, {"Rock", 2}}, []string{"genre:Rock"}},
-		{"negative album count", []genre{{"Live", -1}, {"Rock", 2}}, []string{"genre:Rock"}},
-		{"genre without a name", []genre{{"", 3}, {"Rock", 2}}, []string{"genre:Rock"}},
-		{"longest ID", []genre{{longName, 1}}, []string{"genre:" + longName}},
-		{"ID over the limit", []genre{{longName + "x", 1}, {"Rock", 2}}, []string{"genre:Rock"}},
+		{"sorted by name, without regard to case", []subsonic.Genre{{Name: "Rock", AlbumCount: 1}, {Name: "ambient", AlbumCount: 1}, {Name: "Blues", AlbumCount: 1}}, []string{"genre:ambient", "genre:Blues", "genre:Rock"}},
+		{"genre without albums", []subsonic.Genre{{Name: "Live", AlbumCount: 0}, {Name: "Rock", AlbumCount: 2}}, []string{"genre:Rock"}},
+		{"negative album count", []subsonic.Genre{{Name: "Live", AlbumCount: -1}, {Name: "Rock", AlbumCount: 2}}, []string{"genre:Rock"}},
+		{"genre without a name", []subsonic.Genre{{Name: "", AlbumCount: 3}, {Name: "Rock", AlbumCount: 2}}, []string{"genre:Rock"}},
+		{"longest ID", []subsonic.Genre{{Name: longName, AlbumCount: 1}}, []string{"genre:" + longName}},
+		{"ID over the limit", []subsonic.Genre{{Name: longName + "x", AlbumCount: 1}, {Name: "Rock", AlbumCount: 2}}, []string{"genre:Rock"}},
 		// 62 characters, but 124 bytes.
-		{"limit counts bytes", []genre{{strings.Repeat("é", 62), 1}}, nil},
+		{"limit counts bytes", []subsonic.Genre{{Name: strings.Repeat("é", 62), AlbumCount: 1}}, nil},
 		{"no genres", nil, nil},
 	}
 	for _, tt := range tests {
@@ -434,7 +436,7 @@ func TestGetMetadataGenreItems(t *testing.T) {
 			s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
 
 			// Act
-			resp, err := s.getMetadata(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "genres", 0, 100)
+			resp, err := s.getMetadata(t.Context(), testCreds, "genres", 0, 100)
 
 			// Assert
 			if err != nil {
@@ -453,7 +455,7 @@ func TestGetMetadataGenreItems(t *testing.T) {
 
 func TestGetMetadataGenreAlbums(t *testing.T) {
 	// Arrange: a genre with a name that a URL must escape, and the list of genres that Sonos gets
-	fake := &fakeAlbumList{albums: 3}
+	fake := &subsonictest.AlbumList{Total: 3}
 	mux := http.NewServeMux()
 	mux.Handle("/rest/getAlbumList2", fake)
 	mux.HandleFunc("/rest/getGenres", func(w http.ResponseWriter, _ *http.Request) {
@@ -463,8 +465,7 @@ func TestGetMetadataGenreAlbums(t *testing.T) {
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
 	s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
-	creds := credentials{user: "bob", hash: "abc", salt: "def"}
-	genres, err := s.getMetadata(t.Context(), creds, "genres", 0, 100)
+	genres, err := s.getMetadata(t.Context(), testCreds, "genres", 0, 100)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -473,7 +474,7 @@ func TestGetMetadataGenreAlbums(t *testing.T) {
 	}
 
 	// Act: open the genre with the ID from the list, for its second album only
-	resp, err := s.getMetadata(t.Context(), creds, genres.Result.Collections[0].ID, 1, 1)
+	resp, err := s.getMetadata(t.Context(), testCreds, genres.Result.Collections[0].ID, 1, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -483,7 +484,7 @@ func TestGetMetadataGenreAlbums(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, query := range fake.calls {
+	for _, query := range fake.Calls {
 		if listType, genre := query.Get("type"), query.Get("genre"); listType != "byGenre" || genre != "Drum & Bass" {
 			t.Errorf("call for the type %q and the genre %q, want %q and %q", listType, genre, "byGenre", "Drum & Bass")
 		}
@@ -510,7 +511,7 @@ func TestGetMetadataPlaylists(t *testing.T) {
 	s.art = newTestArtSealer(t, 1)
 
 	// Act: the second playlist only
-	resp, err := s.getMetadata(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "playlists", 1, 1)
+	resp, err := s.getMetadata(t.Context(), testCreds, "playlists", 1, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -535,12 +536,12 @@ func TestGetMetadataPlaylistItems(t *testing.T) {
 	longID := strings.Repeat("x", maxIDLength-len("playlist:"))
 	tests := []struct {
 		name      string
-		playlists []playlist // in the order of the server
-		want      []string   // IDs
+		playlists []subsonic.Playlist // in the order of the server
+		want      []string            // IDs
 	}{
-		{"order of the server", []playlist{{ID: "pl-2", Name: "Road Trip"}, {ID: "pl-1", Name: "Late Night"}}, []string{"playlist:pl-2", "playlist:pl-1"}},
-		{"longest ID", []playlist{{ID: longID, Name: "Road Trip"}}, []string{"playlist:" + longID}},
-		{"ID over the limit", []playlist{{ID: longID + "x", Name: "Road Trip"}, {ID: "pl-1", Name: "Late Night"}}, []string{"playlist:pl-1"}},
+		{"order of the server", []subsonic.Playlist{{ID: "pl-2", Name: "Road Trip"}, {ID: "pl-1", Name: "Late Night"}}, []string{"playlist:pl-2", "playlist:pl-1"}},
+		{"longest ID", []subsonic.Playlist{{ID: longID, Name: "Road Trip"}}, []string{"playlist:" + longID}},
+		{"ID over the limit", []subsonic.Playlist{{ID: longID + "x", Name: "Road Trip"}, {ID: "pl-1", Name: "Late Night"}}, []string{"playlist:pl-1"}},
 		{"no playlists", nil, nil},
 	}
 	for _, tt := range tests {
@@ -557,7 +558,7 @@ func TestGetMetadataPlaylistItems(t *testing.T) {
 			s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
 
 			// Act
-			resp, err := s.getMetadata(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "playlists", 0, 100)
+			resp, err := s.getMetadata(t.Context(), testCreds, "playlists", 0, 100)
 
 			// Assert
 			if err != nil {
@@ -592,8 +593,7 @@ func TestGetMetadataPlaylistTracks(t *testing.T) {
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
 	s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
-	creds := credentials{user: "bob", hash: "abc", salt: "def"}
-	playlists, err := s.getMetadata(t.Context(), creds, "playlists", 0, 100)
+	playlists, err := s.getMetadata(t.Context(), testCreds, "playlists", 0, 100)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -602,7 +602,7 @@ func TestGetMetadataPlaylistTracks(t *testing.T) {
 	}
 
 	// Act: open the playlist with the ID from the list, for its second track only
-	resp, err := s.getMetadata(t.Context(), creds, playlists.Result.Collections[0].ID, 1, 1)
+	resp, err := s.getMetadata(t.Context(), testCreds, playlists.Result.Collections[0].ID, 1, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -637,7 +637,7 @@ func TestGetMetadataMusicFolders(t *testing.T) {
 	s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
 
 	// Act
-	resp, err := s.getMetadata(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "folders", 0, 100)
+	resp, err := s.getMetadata(t.Context(), testCreds, "folders", 0, 100)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -674,7 +674,7 @@ func TestGetMetadataSingleMusicFolder(t *testing.T) {
 	s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
 
 	// Act
-	resp, err := s.getMetadata(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "folders", 0, 100)
+	resp, err := s.getMetadata(t.Context(), testCreds, "folders", 0, 100)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -705,7 +705,7 @@ func TestGetMetadataNoMusicFolders(t *testing.T) {
 	s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
 
 	// Act
-	resp, err := s.getMetadata(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "folders", 0, 100)
+	resp, err := s.getMetadata(t.Context(), testCreds, "folders", 0, 100)
 
 	// Assert
 	if err != nil {
@@ -734,8 +734,7 @@ func TestGetMetadataMusicFolderDirectories(t *testing.T) {
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
 	s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
-	creds := credentials{user: "bob", hash: "abc", salt: "def"}
-	folders, err := s.getMetadata(t.Context(), creds, "folders", 0, 100)
+	folders, err := s.getMetadata(t.Context(), testCreds, "folders", 0, 100)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -744,7 +743,7 @@ func TestGetMetadataMusicFolderDirectories(t *testing.T) {
 	}
 
 	// Act: open the second music folder with the ID from the list
-	resp, err := s.getMetadata(t.Context(), creds, folders.Result.Collections[1].ID, 0, 100)
+	resp, err := s.getMetadata(t.Context(), testCreds, folders.Result.Collections[1].ID, 0, 100)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -778,7 +777,7 @@ func TestGetMetadataMusicFolderDirectoryKinds(t *testing.T) {
 	s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
 
 	// Act
-	resp, err := s.getMetadata(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "musicFolder:1", 0, 100)
+	resp, err := s.getMetadata(t.Context(), testCreds, "musicFolder:1", 0, 100)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -844,7 +843,7 @@ func TestGetMetadataDirectoryKinds(t *testing.T) {
 			s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
 
 			// Act
-			resp, err := s.getMetadata(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "directory:al-3", tt.index, tt.count)
+			resp, err := s.getMetadata(t.Context(), testCreds, "directory:al-3", tt.index, tt.count)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -886,7 +885,7 @@ func TestGetMetadataDirectoryKindError(t *testing.T) {
 	s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
 
 	// Act
-	resp, err := s.getMetadata(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "directory:al-3", 0, 100)
+	resp, err := s.getMetadata(t.Context(), testCreds, "directory:al-3", 0, 100)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -930,7 +929,7 @@ func TestGetMetadataDirectory(t *testing.T) {
 	s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
 
 	// Act
-	resp, err := s.getMetadata(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "directory:al-3", 0, 100)
+	resp, err := s.getMetadata(t.Context(), testCreds, "directory:al-3", 0, 100)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -967,15 +966,14 @@ func TestGetMetadataDirectoryTrackPositions(t *testing.T) {
 	}))
 	defer srv.Close()
 	s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
-	creds := credentials{user: "bob", hash: "abc", salt: "def"}
 
 	for index, want := range []string{"track:tr-8", "track:tr-9"} {
 		// Act: the list that the user sees, and the flat list that Sonos plays
-		seen, err := s.getMetadata(t.Context(), creds, "directory:al-3", index, 1)
+		seen, err := s.getMetadata(t.Context(), testCreds, "directory:al-3", index, 1)
 		if err != nil {
 			t.Fatal(err)
 		}
-		played, err := s.getMetadataRecursive(t.Context(), creds, "directory:al-3", index, 1)
+		played, err := s.getMetadataRecursive(t.Context(), testCreds, "directory:al-3", index, 1)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1004,7 +1002,7 @@ func TestGetMetadataRecursiveDirectory(t *testing.T) {
 	s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
 
 	// Act: the second item only
-	resp, err := s.getMetadataRecursive(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "directory:al-3", 1, 1)
+	resp, err := s.getMetadataRecursive(t.Context(), testCreds, "directory:al-3", 1, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1037,14 +1035,13 @@ func TestGetMetadataRecursiveAlbum(t *testing.T) {
 	}))
 	defer srv.Close()
 	s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
-	creds := credentials{user: "bob", hash: "abc", salt: "def"}
-	want, err := s.getMetadata(t.Context(), creds, "album:al-1", 0, 100)
+	want, err := s.getMetadata(t.Context(), testCreds, "album:al-1", 0, 100)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	// Act
-	got, err := s.getMetadataRecursive(t.Context(), creds, "album:al-1", 0, 100)
+	got, err := s.getMetadataRecursive(t.Context(), testCreds, "album:al-1", 0, 100)
 
 	// Assert: an album has only tracks, so the list is the same as without the flag
 	if err != nil {
@@ -1057,7 +1054,7 @@ func TestGetMetadataRecursiveAlbum(t *testing.T) {
 
 func TestGetMetadataRecursiveRejects(t *testing.T) {
 	// Act: a directory without an ID, on a server without a Subsonic client
-	_, err := (&server{}).getMetadataRecursive(t.Context(), credentials{}, "directory:", 0, 100)
+	_, err := (&server{}).getMetadataRecursive(t.Context(), subsonic.Credentials{}, "directory:", 0, 100)
 
 	// Assert
 	if !errors.Is(err, smapi.ErrItemNotFound) {
@@ -1074,7 +1071,7 @@ func TestGetMetadataRecursiveSubsonicError(t *testing.T) {
 	s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
 
 	// Act
-	_, err := s.getMetadataRecursive(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "directory:al-3", 0, 100)
+	_, err := s.getMetadataRecursive(t.Context(), testCreds, "directory:al-3", 0, 100)
 
 	// Assert
 	if !errors.Is(err, smapi.ErrLoginUnauthorized) {
@@ -1094,7 +1091,7 @@ func TestGetMetadataSubsonicError(t *testing.T) {
 	for _, id := range []string{"artists", "artist:16", "album:al-1", "albums:random", "genres", "playlists", "playlist:pl-1", "folders", "musicFolder:0", "directory:al-3"} {
 		t.Run(id, func(t *testing.T) {
 			// Act
-			_, err := s.getMetadata(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, id, 0, 100)
+			_, err := s.getMetadata(t.Context(), testCreds, id, 0, 100)
 
 			// Assert
 			if !errors.Is(err, smapi.ErrLoginUnauthorized) {
@@ -1117,7 +1114,7 @@ func TestGetMediaMetadata(t *testing.T) {
 	s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
 
 	// Act
-	resp, err := s.getMediaMetadata(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "track:tr-2")
+	resp, err := s.getMediaMetadata(t.Context(), testCreds, "track:tr-2")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1158,7 +1155,7 @@ func TestGetMediaMetadataRejects(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
-			_, err := (&server{}).getMediaMetadata(t.Context(), credentials{}, tt.id)
+			_, err := (&server{}).getMediaMetadata(t.Context(), subsonic.Credentials{}, tt.id)
 
 			// Assert
 			if !errors.Is(err, smapi.ErrItemNotFound) {
@@ -1177,7 +1174,7 @@ func TestGetMediaMetadataNotFound(t *testing.T) {
 	s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
 
 	// Act
-	_, err := s.getMediaMetadata(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "track:tr-9")
+	_, err := s.getMediaMetadata(t.Context(), testCreds, "track:tr-9")
 
 	// Assert
 	if !errors.Is(err, smapi.ErrItemNotFound) {
@@ -1316,7 +1313,7 @@ func TestGetExtendedMetadata(t *testing.T) {
 			s.art = newTestArtSealer(t, 1)
 
 			// Act
-			resp, err := s.getExtendedMetadata(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, tt.id)
+			resp, err := s.getExtendedMetadata(t.Context(), testCreds, tt.id)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -1352,7 +1349,7 @@ func TestGetExtendedMetadataNotFound(t *testing.T) {
 	for _, id := range []string{"artist:ar-9", "album:al-9", "directory:al-9", "track:tr-9"} {
 		t.Run(id, func(t *testing.T) {
 			// Act
-			_, err := s.getExtendedMetadata(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, id)
+			_, err := s.getExtendedMetadata(t.Context(), testCreds, id)
 
 			// Assert
 			if !errors.Is(err, smapi.ErrItemNotFound) {
@@ -1381,7 +1378,7 @@ func TestGetExtendedMetadataRejects(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
-			_, err := (&server{}).getExtendedMetadata(t.Context(), credentials{}, tt.id)
+			_, err := (&server{}).getExtendedMetadata(t.Context(), subsonic.Credentials{}, tt.id)
 
 			// Assert
 			if !errors.Is(err, smapi.ErrItemNotFound) {
@@ -1394,21 +1391,21 @@ func TestGetExtendedMetadataRejects(t *testing.T) {
 func TestTrackItemMimeType(t *testing.T) {
 	tests := []struct {
 		name string
-		song song
+		song subsonic.Song
 		want string
 	}{
-		{"type of the file", song{ContentType: "audio/mpeg"}, "audio/mpeg"},
-		{"type of the converted stream", song{ContentType: "audio/flac", TranscodedContentType: "audio/mpeg"}, "audio/mpeg"},
-		{"other name for FLAC", song{ContentType: "audio/x-flac"}, "audio/flac"},
-		{"other name for Ogg", song{ContentType: "audio/ogg"}, "application/ogg"},
-		{"converted stream with another name", song{ContentType: "audio/flac", TranscodedContentType: "audio/ogg"}, "application/ogg"},
-		{"type that Sonos does not list", song{ContentType: "audio/x-wav"}, "audio/x-wav"},
-		{"no type", song{}, ""},
+		{"type of the file", subsonic.Song{ContentType: "audio/mpeg"}, "audio/mpeg"},
+		{"type of the converted stream", subsonic.Song{ContentType: "audio/flac", TranscodedContentType: "audio/mpeg"}, "audio/mpeg"},
+		{"other name for FLAC", subsonic.Song{ContentType: "audio/x-flac"}, "audio/flac"},
+		{"other name for Ogg", subsonic.Song{ContentType: "audio/ogg"}, "application/ogg"},
+		{"converted stream with another name", subsonic.Song{ContentType: "audio/flac", TranscodedContentType: "audio/ogg"}, "application/ogg"},
+		{"type that Sonos does not list", subsonic.Song{ContentType: "audio/x-wav"}, "audio/x-wav"},
+		{"no type", subsonic.Song{}, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
-			got := new(server).trackItem(credentials{}, tt.song).MimeType
+			got := new(server).trackItem(subsonic.Credentials{}, tt.song).MimeType
 
 			// Assert
 			if got != tt.want {
@@ -1442,7 +1439,7 @@ func TestRootMenuEntries(t *testing.T) {
 	for _, entry := range rootMenu {
 		t.Run(entry.ID, func(t *testing.T) {
 			// Act
-			_, err := s.getMetadata(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, entry.ID, 0, 100)
+			_, err := s.getMetadata(t.Context(), testCreds, entry.ID, 0, 100)
 
 			// Assert: getMetadata answers the ID of the entry
 			if err != nil {
@@ -1460,13 +1457,13 @@ func TestRootMenuAlbumLists(t *testing.T) {
 		}
 		t.Run(entry.ID, func(t *testing.T) {
 			// Arrange
-			fake := &fakeAlbumList{albums: 3}
+			fake := &subsonictest.AlbumList{Total: 3}
 			srv := httptest.NewServer(fake)
 			defer srv.Close()
 			s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
 
 			// Act
-			resp, err := s.getMetadata(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, entry.ID, 0, 100)
+			resp, err := s.getMetadata(t.Context(), testCreds, entry.ID, 0, 100)
 
 			// Assert: the entry opens the list of its type
 			if err != nil {
@@ -1475,7 +1472,7 @@ func TestRootMenuAlbumLists(t *testing.T) {
 			if got := resp.Result; got.Count != 3 || got.Total != 3 {
 				t.Errorf("count, total = %d, %d, want 3, 3", got.Count, got.Total)
 			}
-			if got := fake.calls[0].Get("type"); got != listType {
+			if got := fake.Calls[0].Get("type"); got != listType {
 				t.Errorf("type = %q, want %q", got, listType)
 			}
 		})

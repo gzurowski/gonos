@@ -8,16 +8,30 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+
+	"github.com/gzurowski/gonos/internal/subsonic"
 )
 
-// newTestServer returns a server with the public URL rawURL.
-func newTestServer(t *testing.T, rawURL string) *server {
+var testCreds = subsonic.Credentials{User: "bob", Hash: "abc", Salt: "def"}
+
+func testURL(t *testing.T, rawURL string) *url.URL {
 	t.Helper()
 	u, err := url.Parse(rawURL)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &server{url: u}
+	return u
+}
+
+func newTestSubsonicClient(t *testing.T, rawURL string) *subsonic.Client {
+	t.Helper()
+	return subsonic.NewClient(testURL(t, rawURL))
+}
+
+// newTestServer returns a server with the public URL rawURL.
+func newTestServer(t *testing.T, rawURL string) *server {
+	t.Helper()
+	return &server{url: testURL(t, rawURL)}
 }
 
 func TestRoutes(t *testing.T) {

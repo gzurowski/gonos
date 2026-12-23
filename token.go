@@ -8,6 +8,8 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+
+	"github.com/gzurowski/gonos/internal/subsonic"
 )
 
 const (
@@ -42,8 +44,8 @@ func newTokenSealer(secret []byte) (*tokenSealer, error) {
 }
 
 // seal returns a token that holds the given credentials.
-func (ts *tokenSealer) seal(creds credentials) (string, error) {
-	plain, err := json.Marshal(tokenPayload{User: creds.user, Hash: creds.hash, Salt: creds.salt})
+func (ts *tokenSealer) seal(creds subsonic.Credentials) (string, error) {
+	plain, err := json.Marshal(tokenPayload{User: creds.User, Hash: creds.Hash, Salt: creds.Salt})
 	if err != nil {
 		return "", err
 	}
@@ -52,20 +54,20 @@ func (ts *tokenSealer) seal(creds credentials) (string, error) {
 
 // open returns the credentials in token.
 // It fails unless seal made the token with the same secret.
-func (ts *tokenSealer) open(token string) (credentials, error) {
+func (ts *tokenSealer) open(token string) (subsonic.Credentials, error) {
 	sealed, err := sealEncoding.DecodeString(token)
 	if err != nil {
-		return credentials{}, err
+		return subsonic.Credentials{}, err
 	}
 	plain, err := ts.aead.Open(nil, nil, sealed, nil)
 	if err != nil {
-		return credentials{}, err
+		return subsonic.Credentials{}, err
 	}
 	var p tokenPayload
 	if err := json.Unmarshal(plain, &p); err != nil {
-		return credentials{}, fmt.Errorf("decode payload: %w", err)
+		return subsonic.Credentials{}, fmt.Errorf("decode payload: %w", err)
 	}
-	return credentials{user: p.User, hash: p.Hash, salt: p.Salt}, nil
+	return subsonic.Credentials{User: p.User, Hash: p.Hash, Salt: p.Salt}, nil
 }
 
 // newAEAD returns the cipher for one use of the secret. The label names the use.

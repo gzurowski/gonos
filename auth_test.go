@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/gzurowski/gonos/internal/smapi"
+	"github.com/gzurowski/gonos/internal/subsonic"
 )
 
 func TestAuthorize(t *testing.T) {
@@ -20,8 +21,8 @@ func TestAuthorize(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := (credentials{user: "bob", hash: "abc", salt: "def"}); got != want {
-		t.Errorf("credentials = %+v, want %+v", got, want)
+	if got != testCreds {
+		t.Errorf("credentials = %+v, want %+v", got, testCreds)
 	}
 }
 
@@ -48,7 +49,7 @@ func TestAuthorizeRejects(t *testing.T) {
 			if !errors.Is(err, tt.want) {
 				t.Errorf("err = %v, want %v", err, tt.want)
 			}
-			if got != (credentials{}) {
+			if got != (subsonic.Credentials{}) {
 				t.Errorf("credentials = %+v, want none", got)
 			}
 		})

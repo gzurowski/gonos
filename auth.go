@@ -6,20 +6,21 @@ import (
 	"strings"
 
 	"github.com/gzurowski/gonos/internal/smapi"
+	"github.com/gzurowski/gonos/internal/subsonic"
 )
 
 // authorize returns the credentials in token.
 // Every route that needs a login calls it.
 // Without a token it returns smapi.ErrLoginUnsupported.
 // For a token that it cannot open it returns smapi.ErrLoginUnauthorized.
-func (s *server) authorize(token string) (credentials, error) {
+func (s *server) authorize(token string) (subsonic.Credentials, error) {
 	if token == "" {
-		return credentials{}, smapi.ErrLoginUnsupported
+		return subsonic.Credentials{}, smapi.ErrLoginUnsupported
 	}
 	creds, err := s.tokens.open(token)
 	if err != nil {
 		slog.Warn("token rejected", "err", err) // log cause, but don't return
-		return credentials{}, smapi.ErrLoginUnauthorized
+		return subsonic.Credentials{}, smapi.ErrLoginUnauthorized
 	}
 	return creds, nil
 }

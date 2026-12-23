@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+
+	"github.com/gzurowski/gonos/internal/subsonic"
 )
 
 // maxArtSize is the largest size in the image replacement rule of the Sonos portal.
@@ -17,7 +19,7 @@ const defaultArtSize = 180
 // artURI returns the URL of the cover image with the given ID, and "" without an ID.
 // The Sonos app sends no credential for a cover, so the URL holds a sealed cover: creds and the ID, encrypted.
 // The URL starts with the configured public URL, never with a value from a request.
-func (s *server) artURI(creds credentials, coverArtID string) string {
+func (s *server) artURI(creds subsonic.Credentials, coverArtID string) string {
 	if coverArtID == "" {
 		return ""
 	}
@@ -55,7 +57,7 @@ func (s *server) handleArt(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	art, err := s.subsonic.coverArt(r.Context(), creds, coverArtID, size)
+	art, err := s.subsonic.CoverArt(r.Context(), creds, coverArtID, size)
 	if err != nil {
 		slog.Warn("cover art failed", "err", err)
 		status := subsonicErrorStatus(err)
@@ -63,9 +65,9 @@ func (s *server) handleArt(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.Set("Content-Type", art.contentType)
-	h.Set("Content-Length", strconv.Itoa(len(art.data)))
-	w.Write(art.data)
+	h.Set("Content-Type", art.ContentType)
+	h.Set("Content-Length", strconv.Itoa(len(art.Data)))
+	w.Write(art.Data)
 }
 
 // artSize returns the image size in the last segment of an art URL.

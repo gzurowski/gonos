@@ -27,7 +27,7 @@ func TestArtURI(t *testing.T) {
 			s.art = newTestArtSealer(t, 1)
 
 			// Act
-			got := s.artURI(credentials{user: "bob", hash: "abc", salt: "def"}, tt.coverArtID)
+			got := s.artURI(testCreds, tt.coverArtID)
 
 			// Assert: the sealed cover holds the login of the caller and the ID
 			if got := openSealedCovers(t, s.art, got); got != tt.wantURL {

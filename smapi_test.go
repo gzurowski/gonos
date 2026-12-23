@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/gzurowski/gonos/internal/smapi"
+	"github.com/gzurowski/gonos/internal/subsonic"
 )
 
 func TestGetAppLink(t *testing.T) {
@@ -263,7 +264,7 @@ func TestRateItem(t *testing.T) {
 			s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
 
 			// Act
-			resp, err := s.rateItem(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "track:tr-7", tt.rating)
+			resp, err := s.rateItem(t.Context(), testCreds, "track:tr-7", tt.rating)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -304,7 +305,7 @@ func TestRateItemRejectsID(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act: a server without a Subsonic client, so a call would fail the test
-			_, err := (&server{}).rateItem(t.Context(), credentials{}, tt.id, 101)
+			_, err := (&server{}).rateItem(t.Context(), subsonic.Credentials{}, tt.id, 101)
 
 			// Assert
 			if !errors.Is(err, smapi.ErrItemNotFound) {
@@ -327,7 +328,7 @@ func TestRateItemRejectsRating(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act: a server without a Subsonic client, so a call would fail the test
-			_, err := (&server{}).rateItem(t.Context(), credentials{}, "track:tr-7", tt.rating)
+			_, err := (&server{}).rateItem(t.Context(), subsonic.Credentials{}, "track:tr-7", tt.rating)
 
 			// Assert: Sonos gets the generic fault, and the log gets the cause
 			if _, isFault := errors.AsType[*smapi.Fault](err); err == nil || isFault {
@@ -348,7 +349,7 @@ func TestRateItemSubsonicError(t *testing.T) {
 	for _, rating := range []int{100, 101} {
 		t.Run(strconv.Itoa(rating), func(t *testing.T) {
 			// Act
-			_, err := s.rateItem(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "track:tr-7", rating)
+			_, err := s.rateItem(t.Context(), testCreds, "track:tr-7", rating)
 
 			// Assert: Sonos learns that the star did not change
 			if !errors.Is(err, smapi.ErrLoginUnauthorized) {
