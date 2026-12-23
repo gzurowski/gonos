@@ -145,6 +145,7 @@ func (s *server) routes() http.Handler {
 	mux.HandleFunc("POST /login", s.handleLogin)
 	mux.HandleFunc("GET /stream/{id}", s.handleStream)
 	mux.HandleFunc("GET /art/{cover}/size/{size}", s.handleArt)
+	mux.HandleFunc("POST /report/timePlayed", s.handleReport)
 
 	return mux
 }
