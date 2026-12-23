@@ -715,6 +715,21 @@ func (c *subsonicClient) nowPlaying(ctx context.Context, creds credentials, song
 	return err
 }
 
+// scrobble tells the server that the user played the song with the given ID, from playedAt on.
+// submission=true makes it a finished play: the server counts it and can pass it on, for example to Last.fm.
+// Without the time, Gonic takes the time of the call, which is the end of the play.
+//
+// See: https://opensubsonic.github.io/docs/endpoints/scrobble/
+func (c *subsonicClient) scrobble(ctx context.Context, creds credentials, songID string, playedAt time.Time) error {
+	urlValues := url.Values{
+		"id":         {songID},
+		"submission": {"true"},
+		"time":       {strconv.FormatInt(playedAt.UnixMilli(), 10)},
+	}
+	_, err := c.get(ctx, creds, "scrobble", urlValues)
+	return err
+}
+
 // star marks the song with the given ID as a favorite of the user.
 //
 // See: https://opensubsonic.github.io/docs/endpoints/star/
