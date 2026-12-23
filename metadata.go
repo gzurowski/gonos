@@ -214,7 +214,7 @@ type extendedMetadata struct {
 	Metadata   *mediaMetadata   `xml:"mediaMetadata"`
 }
 
-// getExtendedMetadata returns the artist, the album or the track with the given ID.
+// getExtendedMetadata returns the artist, the album, the directory or the track with the given ID.
 // The Sonos app asks for it to show more information about an item.
 //
 // See: https://docs.sonos.com/docs/getextendedmetadata
@@ -227,13 +227,16 @@ func (s *server) getExtendedMetadata(ctx context.Context, creds credentials, id 
 }
 
 // extendedItem returns the item with the given ID.
-// An ID that is not the ID of an artist or of an album must be the ID of a track.
+// An ID that is not the ID of an artist, an album or a directory must be the ID of a track.
 func (s *server) extendedItem(ctx context.Context, creds credentials, id string) (extendedMetadata, error) {
 	if artistID, ok := strings.CutPrefix(id, "artist:"); ok && artistID != "" {
 		return s.extendedArtist(ctx, creds, artistID)
 	}
 	if albumID, ok := strings.CutPrefix(id, "album:"); ok && albumID != "" {
 		return s.extendedAlbum(ctx, creds, albumID)
+	}
+	if directoryID, ok := strings.CutPrefix(id, "directory:"); ok && directoryID != "" {
+		return s.extendedDirectory(ctx, creds, directoryID)
 	}
 	item, err := s.track(ctx, creds, id)
 	if err != nil {
@@ -258,6 +261,20 @@ func (s *server) extendedAlbum(ctx context.Context, creds credentials, albumID s
 		return extendedMetadata{}, subsonicFault(err)
 	}
 	return extendedMetadata{Collection: new(s.albumItem(creds, a))}, nil
+}
+
+// extendedDirectory returns the item of the directory with the given Subsonic ID.
+// As in a list below the first level, a directory with tracks of its own is an album.
+func (s *server) extendedDirectory(ctx context.Context, creds credentials, directoryID string) (extendedMetadata, error) {
+	d, err := s.subsonic.directoryContent(ctx, creds, directoryID)
+	if err != nil {
+		return extendedMetadata{}, subsonicFault(err)
+	}
+	item := directoryItem(d.directory)
+	if len(d.songs) > 0 {
+		item = directoryAlbumItem(item, d.songs[0])
+	}
+	return extendedMetadata{Collection: &item}, nil
 }
 
 // track returns the item of the track with the given ID, read from Subsonic as the user in creds.

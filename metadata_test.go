@@ -1253,6 +1253,23 @@ func TestGetExtendedMetadata(t *testing.T) {
 				`<trackNumber>1</trackNumber></trackMetadata>` +
 				`<dynamic><property><name>rating</name><value>100</value></property></dynamic></mediaMetadata>`,
 		},
+		{
+			name: "directory with tracks",
+			id:   "directory:al-4",
+			result: `"directory":{"id":"al-4","name":"First Album","child":[{"id":"al-7","title":"Bonus","isDir":true},` +
+				`{"id":"tr-8","title":"First Song","isDir":false,"artist":"CARNÚN","artistId":"ar-1"},` +
+				`{"id":"tr-9","title":"Second Song","isDir":false,"artist":"IOK-1","artistId":"ar-2"}]}`,
+			wantID: "al-4",
+			want: `<mediaCollection><id>directory:al-4</id><itemType>album</itemType><title>First Album</title>` +
+				`<artist>CARNÚN</artist><artistId>artist:ar-1</artistId><canPlay>true</canPlay></mediaCollection>`,
+		},
+		{
+			name:   "directory without tracks",
+			id:     "directory:al-5",
+			result: `"directory":{"id":"al-5","name":"Second Album","child":[{"id":"al-7","title":"Disc 1","isDir":true}]}`,
+			wantID: "al-5",
+			want:   `<mediaCollection><id>directory:al-5</id><itemType>container</itemType><title>Second Album</title></mediaCollection>`,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1301,7 +1318,7 @@ func TestGetExtendedMetadataNotFound(t *testing.T) {
 	defer srv.Close()
 	s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
 
-	for _, id := range []string{"artist:ar-9", "album:al-9", "track:tr-9"} {
+	for _, id := range []string{"artist:ar-9", "album:al-9", "directory:al-9", "track:tr-9"} {
 		t.Run(id, func(t *testing.T) {
 			// Act
 			_, err := s.getExtendedMetadata(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, id)
@@ -1323,6 +1340,7 @@ func TestGetExtendedMetadataRejects(t *testing.T) {
 		{"no prefix", "tr-2"},
 		{"artist without an ID", "artist:"},
 		{"album without an ID", "album:"},
+		{"directory without an ID", "directory:"},
 		{"track without an ID", "track:"},
 		{"prefix in another case", "Album:al-1"},
 		{"menu entry", "artists"},
