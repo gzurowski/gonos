@@ -667,9 +667,9 @@ func TestPlaylists(t *testing.T) {
 	}{
 		{
 			"two playlists",
-			`{"playlist":[{"id":"pl-1","name":"Road Trip","comment":"","owner":"bob","songCount":2,"duration":318},` +
+			`{"playlist":[{"id":"pl-1","name":"Road Trip","comment":"","owner":"bob","songCount":2,"duration":318,"coverArt":"pl-1"},` +
 				`{"id":"pl-2","name":"Rock & Roll","owner":"alice","songCount":0,"duration":0,"public":true}]}`,
-			[]playlist{{ID: "pl-1", Name: "Road Trip"}, {ID: "pl-2", Name: "Rock & Roll"}},
+			[]playlist{{ID: "pl-1", Name: "Road Trip", CoverArt: "pl-1"}, {ID: "pl-2", Name: "Rock & Roll"}},
 		},
 		{"no playlists", `{"playlist":[]}`, nil},
 	}

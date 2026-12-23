@@ -502,10 +502,12 @@ func TestGetMetadataPlaylists(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","playlists":{"playlist":[`+
 			`{"id":"pl-1","name":"Road Trip","songCount":12},`+
-			`{"id":"pl-2","name":"Late Night","songCount":7}]}}}`)
+			`{"id":"pl-2","name":"Late Night","songCount":7,"coverArt":"pl-2"}]}}}`)
 	}))
 	defer srv.Close()
-	s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
+	s := newTestServer(t, "https://gonos.example.com")
+	s.subsonic = newTestSubsonicClient(t, srv.URL)
+	s.art = newTestArtSealer(t, 1)
 
 	// Act: the second playlist only
 	resp, err := s.getMetadata(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "playlists", 1, 1)
@@ -520,9 +522,10 @@ func TestGetMetadataPlaylists(t *testing.T) {
 	}
 	want := `<getMetadataResponse xmlns="http://www.sonos.com/Services/1.1"><getMetadataResult>` +
 		`<index>1</index><count>1</count><total>2</total>` +
-		`<mediaCollection><id>playlist:pl-2</id><itemType>playlist</itemType><title>Late Night</title><canPlay>true</canPlay></mediaCollection>` +
+		`<mediaCollection><id>playlist:pl-2</id><itemType>playlist</itemType><title>Late Night</title><canPlay>true</canPlay>` +
+		`<albumArtURI>https://gonos.example.com/art/sealed(bob,abc,def,pl-2)/size/180</albumArtURI></mediaCollection>` +
 		`</getMetadataResult></getMetadataResponse>`
-	if string(got) != want {
+	if got := openSealedCovers(t, s.art, string(got)); got != want {
 		t.Errorf("response = %s, want %s", got, want)
 	}
 }
@@ -535,9 +538,9 @@ func TestGetMetadataPlaylistItems(t *testing.T) {
 		playlists []playlist // in the order of the server
 		want      []string   // IDs
 	}{
-		{"order of the server", []playlist{{"pl-2", "Road Trip"}, {"pl-1", "Late Night"}}, []string{"playlist:pl-2", "playlist:pl-1"}},
-		{"longest ID", []playlist{{longID, "Road Trip"}}, []string{"playlist:" + longID}},
-		{"ID over the limit", []playlist{{longID + "x", "Road Trip"}, {"pl-1", "Late Night"}}, []string{"playlist:pl-1"}},
+		{"order of the server", []playlist{{ID: "pl-2", Name: "Road Trip"}, {ID: "pl-1", Name: "Late Night"}}, []string{"playlist:pl-2", "playlist:pl-1"}},
+		{"longest ID", []playlist{{ID: longID, Name: "Road Trip"}}, []string{"playlist:" + longID}},
+		{"ID over the limit", []playlist{{ID: longID + "x", Name: "Road Trip"}, {ID: "pl-1", Name: "Late Night"}}, []string{"playlist:pl-1"}},
 		{"no playlists", nil, nil},
 	}
 	for _, tt := range tests {

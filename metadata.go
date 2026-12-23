@@ -493,7 +493,13 @@ func (s *server) playlistList(ctx context.Context, creds credentials) (mediaList
 		if len(id) > maxIDLength {
 			continue
 		}
-		items = append(items, mediaCollection{ID: id, ItemType: itemPlaylist, Title: p.Name, CanPlay: true})
+		items = append(items, mediaCollection{
+			ID:          id,
+			ItemType:    itemPlaylist,
+			Title:       p.Name,
+			CanPlay:     true,
+			AlbumArtURI: s.artURI(creds, p.CoverArt),
+		})
 	}
 	return mediaList{Collections: items}, nil
 }

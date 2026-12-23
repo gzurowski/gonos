@@ -239,6 +239,9 @@ type genre struct {
 type playlist struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
+	// CoverArt is the ID of the cover image (optional).
+	// Note:  Gonic sends none.
+	CoverArt string `json:"coverArt"`
 }
 
 // searchResult3 holds the artists, albums and songs that match a query.
