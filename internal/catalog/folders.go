@@ -4,14 +4,11 @@ import (
 	"context"
 	"log/slog"
 	"strconv"
-	"strings"
 
 	"github.com/gzurowski/gonos/internal/smapi"
 	"github.com/gzurowski/gonos/internal/subsonic"
 )
 
-// musicFolderList returns the music folders, in the order of the server.
-// Each one opens with the ID "musicFolder:" + its number.
 // A single music folder gives the user no choice, so the list is its directories.
 func (c *Catalog) musicFolderList(ctx context.Context, p pageRequest) (smapi.MediaList, error) {
 	folders, err := c.client.MusicFolders(ctx, c.creds)
@@ -25,18 +22,7 @@ func (c *Catalog) musicFolderList(ctx context.Context, p pageRequest) (smapi.Med
 }
 
 func musicFolderItem(f subsonic.MusicFolder) smapi.MediaCollection {
-	return smapi.MediaCollection{ID: "musicFolder:" + strconv.Itoa(f.ID), ItemType: smapi.ItemContainer, Title: f.Name}
-}
-
-// parseMusicFolderID returns the number in the ID of a music folder: "musicFolder:" + a number.
-// Other text after the prefix is not an ID, so it does not reach Subsonic.
-func parseMusicFolderID(id string) (int, bool) {
-	number, ok := strings.CutPrefix(id, "musicFolder:")
-	if !ok {
-		return 0, false
-	}
-	n, err := strconv.Atoi(number)
-	return n, err == nil
+	return smapi.MediaCollection{ID: musicFolderPrefix + strconv.Itoa(f.ID), ItemType: smapi.ItemContainer, Title: f.Name}
 }
 
 func (c *Catalog) musicFolderDirectoryList(ctx context.Context, musicFolderID int, p pageRequest) (smapi.MediaList, error) {
@@ -84,12 +70,10 @@ func (c *Catalog) directoryListPage(ctx context.Context, directoryID string, p p
 	return list, nil
 }
 
-// directoryItem returns the item for a directory.
-// It opens with the ID "directory:" + the Subsonic ID of the directory.
 // The Sonos app ignores canPlay on a container, so a directory that can be played is an album.
 func (c *Catalog) directoryItem(d subsonic.Directory) smapi.MediaCollection {
 	item := smapi.MediaCollection{
-		ID:          "directory:" + d.ID,
+		ID:          directoryPrefix + d.ID,
 		ItemType:    smapi.ItemContainer,
 		Title:       d.Name,
 		AlbumArtURI: c.artURI(c.creds, d.CoverArt),
@@ -108,7 +92,7 @@ func (c *Catalog) directoryItem(d subsonic.Directory) smapi.MediaCollection {
 // the album gets the cover of its first track.
 func (c *Catalog) directoryAlbumItem(item smapi.MediaCollection, first subsonic.Song) smapi.MediaCollection {
 	item.ItemType, item.CanPlay = smapi.ItemAlbum, true
-	item.Artist, item.ArtistID = first.Artist, prefixedID("artist:", first.ArtistID)
+	item.Artist, item.ArtistID = first.Artist, prefixedID(artistPrefix, first.ArtistID)
 	if item.AlbumArtURI == "" {
 		item.AlbumArtURI = c.artURI(c.creds, first.CoverArt)
 	}

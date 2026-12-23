@@ -241,7 +241,7 @@ func TestGetMetadataGenreAlbums(t *testing.T) {
 	mux.Handle("/rest/getAlbumList2", fake)
 	mux.HandleFunc("/rest/getGenres", func(w http.ResponseWriter, _ *http.Request) {
 		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","genres":{"genre":[`+
-			`{"songCount":25,"albumCount":3,"value":"Drum & Bass"}]}}}`)
+			`{"songCount":25,"albumCount":3,"value":"Electronic: Drum & Bass"}]}}}`)
 	})
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
@@ -266,8 +266,8 @@ func TestGetMetadataGenreAlbums(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, query := range fake.Calls {
-		if listType, genre := query.Get("type"), query.Get("genre"); listType != "byGenre" || genre != "Drum & Bass" {
-			t.Errorf("call for the type %q and the genre %q, want %q and %q", listType, genre, "byGenre", "Drum & Bass")
+		if listType, genre := query.Get("type"), query.Get("genre"); listType != "byGenre" || genre != "Electronic: Drum & Bass" {
+			t.Errorf("call for the type %q and the genre %q, want %q and %q", listType, genre, "byGenre", "Electronic: Drum & Bass")
 		}
 	}
 	want := `<getMetadataResponse xmlns="http://www.sonos.com/Services/1.1"><getMetadataResult>` +
