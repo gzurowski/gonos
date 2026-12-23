@@ -15,7 +15,7 @@ func TestServeStopsOnCancel(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	errc := make(chan error, 1)
-	go func() { errc <- serve(ctx, ln, new(server).routes()) }()
+	go func() { errc <- serve(ctx, ln, http.NotFoundHandler()) }()
 
 	resp, err := http.Get("http://" + ln.Addr().String())
 	if err != nil {

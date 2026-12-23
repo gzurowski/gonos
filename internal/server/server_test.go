@@ -1,6 +1,7 @@
-package main
+package server
 
 import (
+	"bytes"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -11,6 +12,10 @@ import (
 )
 
 var testCreds = subsonic.Credentials{User: "bob", Hash: "abc", Salt: "def"}
+
+func testSecret(b byte) []byte {
+	return bytes.Repeat([]byte{b}, 32)
+}
 
 func testURL(t *testing.T, rawURL string) *url.URL {
 	t.Helper()

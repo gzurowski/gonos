@@ -1,7 +1,6 @@
-package main
+package server
 
 import (
-	"bytes"
 	"crypto/md5"
 	"fmt"
 	"io"
@@ -37,11 +36,10 @@ func newFakeSubsonic(t *testing.T, user, password string) *httptest.Server {
 // newLoginServer returns a server that uses the Subsonic server at subsonicURL.
 func newLoginServer(t *testing.T, subsonicURL string) *server {
 	t.Helper()
-	s, err := newServer(config{subsonicURL: testURL(t, subsonicURL), secret: bytes.Repeat([]byte{1}, secretSize)})
-	if err != nil {
-		t.Fatal(err)
+	return &server{
+		subsonic: newTestSubsonicClient(t, subsonicURL),
+		tokens:   newTestTokenSealer(t, 1),
 	}
-	return s
 }
 
 // postLogin posts form to target on s.

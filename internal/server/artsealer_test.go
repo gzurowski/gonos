@@ -1,7 +1,6 @@
-package main
+package server
 
 import (
-	"bytes"
 	"fmt"
 	"regexp"
 	"strings"
@@ -16,7 +15,7 @@ const storedSealedCover = "bdI8P62RR0OyLpAc-TCByK1cduSFgdd4ZDmGYpC212M9XAr8PHJ0e
 // newTestArtSealer returns a sealer whose secret is the byte b, repeated.
 func newTestArtSealer(t *testing.T, b byte) *artSealer {
 	t.Helper()
-	as, err := newArtSealer(bytes.Repeat([]byte{b}, secretSize))
+	as, err := newArtSealer(testSecret(b))
 	if err != nil {
 		t.Fatal(err)
 	}

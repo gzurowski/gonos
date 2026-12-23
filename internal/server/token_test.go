@@ -1,7 +1,6 @@
-package main
+package server
 
 import (
-	"bytes"
 	"strings"
 	"testing"
 )
@@ -13,7 +12,7 @@ const storedToken = "yUhgy1vqkpHwl5lRyqHrHpGppZiwl3d2VpGeSEJLRySNf7CE5UekSmQX68b
 // newTestTokenSealer returns a sealer whose secret is the byte b, repeated.
 func newTestTokenSealer(t *testing.T, b byte) *tokenSealer {
 	t.Helper()
-	ts, err := newTokenSealer(bytes.Repeat([]byte{b}, secretSize))
+	ts, err := newTokenSealer(testSecret(b))
 	if err != nil {
 		t.Fatal(err)
 	}
