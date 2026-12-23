@@ -16,10 +16,8 @@ var streamHeaders = []string{"Content-Type", "Content-Length", "Content-Range", 
 // handleStream answers GET and HEAD /stream/{id}, the URL that getMediaURI hands out.
 // It sends the song from Subsonic to the player.
 func (s *server) handleStream(w http.ResponseWriter, r *http.Request) {
-	creds, err := s.authorize(bearerToken(r))
-	if err != nil {
-		w.Header().Set("WWW-Authenticate", "Bearer")
-		http.Error(w, http.StatusText(http.StatusUnauthorized), http.StatusUnauthorized)
+	creds, ok := s.authorizeHTTP(w, r)
+	if !ok {
 		return
 	}
 
@@ -30,7 +28,8 @@ func (s *server) handleStream(w http.ResponseWriter, r *http.Request) {
 		slog.Warn("stream failed", "err", err)
 		status := subsonicErrorStatus(err)
 		if status == http.StatusUnauthorized {
-			w.Header().Set("WWW-Authenticate", "Bearer")
+			writeUnauthorized(w)
+			return
 		}
 		http.Error(w, http.StatusText(status), status)
 		return

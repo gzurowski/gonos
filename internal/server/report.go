@@ -24,9 +24,7 @@ type timePlayedReport struct {
 // handleReport answers POST /report/timePlayed, below the Reporting endpoint of the Sonos portal.
 // The player sends the report with the token in the Authorization header.
 func (s *server) handleReport(w http.ResponseWriter, r *http.Request) {
-	if _, err := s.authorize(bearerToken(r)); err != nil {
-		w.Header().Set("WWW-Authenticate", "Bearer")
-		http.Error(w, http.StatusText(http.StatusUnauthorized), http.StatusUnauthorized)
+	if _, ok := s.authorizeHTTP(w, r); !ok {
 		return
 	}
 

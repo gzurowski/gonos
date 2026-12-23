@@ -25,6 +25,21 @@ func (s *server) authorize(token string) (subsonic.Credentials, error) {
 	return creds, nil
 }
 
+// If authorizeHTTP returns false, it has already sent the 401 response.
+func (s *server) authorizeHTTP(w http.ResponseWriter, r *http.Request) (subsonic.Credentials, bool) {
+	creds, err := s.authorize(bearerToken(r))
+	if err != nil {
+		writeUnauthorized(w)
+		return subsonic.Credentials{}, false
+	}
+	return creds, true
+}
+
+func writeUnauthorized(w http.ResponseWriter) {
+	w.Header().Set("WWW-Authenticate", "Bearer")
+	http.Error(w, http.StatusText(http.StatusUnauthorized), http.StatusUnauthorized)
+}
+
 // bearerToken returns the token in the Authorization header.
 // The Bearer scheme is optional.
 func bearerToken(r *http.Request) string {
