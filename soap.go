@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/gzurowski/gonos/internal/smapi"
+	"github.com/gzurowski/gonos/internal/subsonic"
 )
 
 // handleSOAP answers POST /ws/sonos, the endpoint for every SMAPI call.
@@ -91,14 +92,14 @@ func (s *server) dispatch(ctx context.Context, req smapi.Request, token string) 
 // See: https://opensubsonic.github.io/docs/responses/error/
 // See: https://docs.sonos.com/docs/error-handling
 func subsonicFault(err error) error {
-	e, ok := errors.AsType[*subsonicError](err)
+	e, ok := errors.AsType[*subsonic.Error](err)
 	if !ok {
 		return err
 	}
 	switch e.Code {
-	case codeWrongCredentials:
+	case subsonic.CodeWrongCredentials:
 		return smapi.ErrLoginUnauthorized
-	case codeNotFound:
+	case subsonic.CodeNotFound:
 		return smapi.ErrItemNotFound
 	}
 	return err

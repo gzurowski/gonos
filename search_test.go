@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/gzurowski/gonos/internal/smapi"
+	"github.com/gzurowski/gonos/internal/subsonic"
 )
 
 func TestSearch(t *testing.T) {
@@ -60,7 +61,7 @@ func TestSearch(t *testing.T) {
 			s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
 
 			// Act: the last match only
-			resp, err := s.search(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, tt.id, "car", 2, 1)
+			resp, err := s.search(t.Context(), testCreds, tt.id, "car", 2, 1)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -117,7 +118,7 @@ func TestSearchTerm(t *testing.T) {
 			s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
 
 			// Act
-			resp, err := s.search(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "artists", tt.term, 0, 100)
+			resp, err := s.search(t.Context(), testCreds, "artists", tt.term, 0, 100)
 
 			// Assert: a term that Subsonic does not get has no matches
 			if err != nil {
@@ -146,7 +147,7 @@ func TestSearchRejects(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
-			_, err := (&server{}).search(t.Context(), credentials{}, tt.id, "car", 0, 100)
+			_, err := (&server{}).search(t.Context(), subsonic.Credentials{}, tt.id, "car", 0, 100)
 
 			// Assert
 			if !errors.Is(err, smapi.ErrItemNotFound) {
@@ -161,7 +162,7 @@ func TestSearchMenu(t *testing.T) {
 	s := &server{}
 
 	// Act
-	resp, err := s.getMetadata(t.Context(), credentials{}, "search", 0, 100)
+	resp, err := s.getMetadata(t.Context(), subsonic.Credentials{}, "search", 0, 100)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -193,7 +194,7 @@ func TestSearchMenuCategories(t *testing.T) {
 	for _, entry := range searchMenu {
 		t.Run(entry.ID, func(t *testing.T) {
 			// Act
-			_, err := s.search(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, entry.ID, "car", 0, 100)
+			_, err := s.search(t.Context(), testCreds, entry.ID, "car", 0, 100)
 
 			// Assert: search answers the category of the entry
 			if err != nil {
@@ -214,7 +215,7 @@ func TestSearchSubsonicError(t *testing.T) {
 	for _, id := range []string{"artists", "albums", "tracks"} {
 		t.Run(id, func(t *testing.T) {
 			// Act
-			_, err := s.search(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, id, "car", 0, 100)
+			_, err := s.search(t.Context(), testCreds, id, "car", 0, 100)
 
 			// Assert
 			if !errors.Is(err, smapi.ErrLoginUnauthorized) {

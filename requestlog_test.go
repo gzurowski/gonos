@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/gzurowski/gonos/internal/subsonic"
 )
 
 // newTestLogger returns a logger that writes debug lines without the time and the duration to buf.
@@ -155,7 +157,7 @@ func TestLogPath(t *testing.T) {
 
 func TestLogPathHidesShortestSealedCover(t *testing.T) {
 	// Arrange: no sealed cover is shorter than one of empty values
-	sealedCover, err := newTestArtSealer(t, 1).seal(credentials{}, "")
+	sealedCover, err := newTestArtSealer(t, 1).seal(subsonic.Credentials{}, "")
 	if err != nil {
 		t.Fatal(err)
 	}

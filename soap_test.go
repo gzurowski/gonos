@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/gzurowski/gonos/internal/smapi"
+	"github.com/gzurowski/gonos/internal/subsonic"
 )
 
 // soapEnvelope wraps the given body in a SOAP envelope.
@@ -414,16 +415,16 @@ func TestHandleSOAPGetMetadataNotFound(t *testing.T) {
 
 func TestSubsonicFault(t *testing.T) {
 	// Arrange
-	missing := &subsonicError{Code: 10, Message: "Required parameter is missing"}
+	missing := &subsonic.Error{Code: 10, Message: "Required parameter is missing"}
 	refused := errors.New("connection refused")
 	tests := []struct {
 		name string
 		err  error
 		want error
 	}{
-		{"wrong credentials", &subsonicError{Code: codeWrongCredentials}, smapi.ErrLoginUnauthorized},
-		{"not found", &subsonicError{Code: codeNotFound}, smapi.ErrItemNotFound},
-		{"wrapped by the client", fmt.Errorf("subsonic getArtists: %w", &subsonicError{Code: codeNotFound}), smapi.ErrItemNotFound},
+		{"wrong credentials", &subsonic.Error{Code: subsonic.CodeWrongCredentials}, smapi.ErrLoginUnauthorized},
+		{"not found", &subsonic.Error{Code: subsonic.CodeNotFound}, smapi.ErrItemNotFound},
+		{"wrapped by the client", fmt.Errorf("subsonic getArtists: %w", &subsonic.Error{Code: subsonic.CodeNotFound}), smapi.ErrItemNotFound},
 		{"another Subsonic error", missing, missing},
 		{"not from Subsonic", refused, refused},
 		{"no error", nil, nil},

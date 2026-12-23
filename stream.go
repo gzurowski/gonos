@@ -6,6 +6,8 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+
+	"github.com/gzurowski/gonos/internal/subsonic"
 )
 
 // streamHeaders are the headers of a Subsonic stream that the player gets.
@@ -23,7 +25,7 @@ func (s *server) handleStream(w http.ResponseWriter, r *http.Request) {
 
 	id := r.PathValue("id")
 	// The context of the request stops the call to Subsonic when the player goes away.
-	resp, err := s.subsonic.stream(r.Context(), creds, id, r.Header.Get("Range"))
+	resp, err := s.subsonic.Stream(r.Context(), creds, id, r.Header.Get("Range"))
 	if err != nil {
 		slog.Warn("stream failed", "err", err)
 		status := subsonicErrorStatus(err)
@@ -58,8 +60,8 @@ func (s *server) handleStream(w http.ResponseWriter, r *http.Request) {
 }
 
 // reportNowPlaying tells Subsonic that the user plays the song.
-func (s *server) reportNowPlaying(ctx context.Context, creds credentials, songID string) {
-	if err := s.subsonic.nowPlaying(ctx, creds, songID); err != nil {
+func (s *server) reportNowPlaying(ctx context.Context, creds subsonic.Credentials, songID string) {
+	if err := s.subsonic.NowPlaying(ctx, creds, songID); err != nil {
 		slog.Warn("now playing failed", "err", err)
 	}
 }
@@ -69,14 +71,14 @@ func (s *server) reportNowPlaying(ctx context.Context, creds credentials, songID
 //
 // See: https://opensubsonic.github.io/docs/responses/error/
 func subsonicErrorStatus(err error) int {
-	e, ok := errors.AsType[*subsonicError](err)
+	e, ok := errors.AsType[*subsonic.Error](err)
 	if !ok {
 		return http.StatusBadGateway
 	}
 	switch e.Code {
-	case codeWrongCredentials:
+	case subsonic.CodeWrongCredentials:
 		return http.StatusUnauthorized
-	case codeNotFound:
+	case subsonic.CodeNotFound:
 		return http.StatusNotFound
 	}
 	return http.StatusBadGateway

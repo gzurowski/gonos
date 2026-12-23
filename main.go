@@ -11,6 +11,8 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
+
+	"github.com/gzurowski/gonos/internal/subsonic"
 )
 
 // Docker sends SIGKILL after 10 seconds, so shutdown has to finish sooner.
@@ -23,7 +25,7 @@ const maxRequestSize = 64 << 10 // 64 KiB
 type server struct {
 	started   time.Time
 	url       *url.URL
-	subsonic  *subsonicClient
+	subsonic  *subsonic.Client
 	tokens    *tokenSealer
 	art       *artSealer
 	linkCodes linkCodes
@@ -42,7 +44,7 @@ func newServer(cfg config) (*server, error) {
 	return &server{
 		started:  time.Now(),
 		url:      cfg.url,
-		subsonic: newSubsonicClient(cfg.subsonicURL),
+		subsonic: subsonic.NewClient(cfg.subsonicURL),
 		tokens:   tokens,
 		art:      art,
 	}, nil

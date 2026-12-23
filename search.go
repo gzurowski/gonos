@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/gzurowski/gonos/internal/smapi"
+	"github.com/gzurowski/gonos/internal/subsonic"
 )
 
 // maxSearchResults is the largest number of matches that gonos shows of one search.
@@ -39,7 +40,7 @@ type searchResponse struct {
 // search returns one page of the items that match the term in the category with the given ID.
 //
 // See: https://docs.sonos.com/docs/search
-func (s *server) search(ctx context.Context, creds credentials, id, term string, index, count int) (searchResponse, error) {
+func (s *server) search(ctx context.Context, creds subsonic.Credentials, id, term string, index, count int) (searchResponse, error) {
 	l, err := s.searchList(ctx, creds, id, strings.TrimSpace(term))
 	if err != nil {
 		return searchResponse{}, subsonicFault(err)
@@ -52,19 +53,19 @@ func (s *server) search(ctx context.Context, creds credentials, id, term string,
 // The category IDs are the IDs in searchMenu.
 // A term that is empty or too long has no matches and makes no call:
 // a Subsonic server answers an empty query with its whole library.
-func (s *server) searchList(ctx context.Context, creds credentials, id, term string) (mediaList, error) {
+func (s *server) searchList(ctx context.Context, creds subsonic.Credentials, id, term string) (mediaList, error) {
 	if term == "" || len(term) > maxTermLength {
 		return mediaList{}, nil
 	}
 	switch id {
 	case "artists":
-		artists, err := s.subsonic.searchArtists(ctx, creds, term, maxSearchResults)
+		artists, err := s.subsonic.SearchArtists(ctx, creds, term, maxSearchResults)
 		return mediaList{Collections: s.artistItems(creds, artists)}, err
 	case "albums":
-		albums, err := s.subsonic.searchAlbums(ctx, creds, term, maxSearchResults)
+		albums, err := s.subsonic.SearchAlbums(ctx, creds, term, maxSearchResults)
 		return mediaList{Collections: s.albumItems(creds, albums)}, err
 	case "tracks":
-		songs, err := s.subsonic.searchSongs(ctx, creds, term, maxSearchResults)
+		songs, err := s.subsonic.SearchSongs(ctx, creds, term, maxSearchResults)
 		return mediaList{Metadata: s.trackItems(creds, songs)}, err
 	}
 	return mediaList{}, smapi.ErrItemNotFound

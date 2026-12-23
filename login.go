@@ -7,6 +7,8 @@ import (
 	"html/template"
 	"log/slog"
 	"net/http"
+
+	"github.com/gzurowski/gonos/internal/subsonic"
 )
 
 // loginCSP lets the login page load nothing but its inline styles,
@@ -57,9 +59,9 @@ func (s *server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	creds := newCredentials(user, password)
-	err := s.subsonic.ping(r.Context(), creds)
-	if e, ok := errors.AsType[*subsonicError](err); ok && e.Code == codeWrongCredentials {
+	creds := subsonic.NewCredentials(user, password)
+	err := s.subsonic.Ping(r.Context(), creds)
+	if e, ok := errors.AsType[*subsonic.Error](err); ok && e.Code == subsonic.CodeWrongCredentials {
 		slog.Info("login rejected", "err", err)
 		writeLoginPage(w, http.StatusForbidden, loginPage{Message: "Login failed. Check your username and password."})
 		return

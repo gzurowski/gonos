@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"crypto/md5"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -9,6 +11,10 @@ import (
 	"strings"
 	"testing"
 )
+
+func passwordHash(password, salt string) string {
+	return fmt.Sprintf("%x", md5.Sum([]byte(password+salt)))
+}
 
 // newFakeSubsonic starts a Subsonic server that accepts a single login.
 func newFakeSubsonic(t *testing.T, user, password string) *httptest.Server {
@@ -31,11 +37,7 @@ func newFakeSubsonic(t *testing.T, user, password string) *httptest.Server {
 // newLoginServer returns a server that uses the Subsonic server at subsonicURL.
 func newLoginServer(t *testing.T, subsonicURL string) *server {
 	t.Helper()
-	u, err := url.Parse(subsonicURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	s, err := newServer(config{subsonicURL: u, secret: bytes.Repeat([]byte{1}, secretSize)})
+	s, err := newServer(config{subsonicURL: testURL(t, subsonicURL), secret: bytes.Repeat([]byte{1}, secretSize)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -157,7 +159,7 @@ func TestLoginSealsCredentials(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if creds.user != "bob" || creds.hash != passwordHash("sesame", creds.salt) {
+	if creds.User != "bob" || creds.Hash != passwordHash("sesame", creds.Salt) {
 		t.Errorf("token holds %+v, want the login of bob", creds)
 	}
 }

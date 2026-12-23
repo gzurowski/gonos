@@ -36,18 +36,17 @@ func openSealedCovers(t *testing.T, as *artSealer, s string) string {
 		if err != nil {
 			t.Fatalf("open sealed cover: %v", err)
 		}
-		return fmt.Sprintf("/art/sealed(%s,%s,%s,%s)/size/", creds.user, creds.hash, creds.salt, coverArtID)
+		return fmt.Sprintf("/art/sealed(%s,%s,%s,%s)/size/", creds.User, creds.Hash, creds.Salt, coverArtID)
 	})
 }
 
 func TestArtSealOpen(t *testing.T) {
 	// Arrange
 	as := newTestArtSealer(t, 1)
-	wantCreds := credentials{user: "bob", hash: "abc", salt: "def"}
 	wantID := "al-2"
 
 	// Act
-	sealedCover, err := as.seal(wantCreds, wantID)
+	sealedCover, err := as.seal(testCreds, wantID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,8 +56,8 @@ func TestArtSealOpen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if gotCreds != wantCreds || gotID != wantID {
-		t.Errorf("open = %+v, %q, want %+v, %q", gotCreds, gotID, wantCreds, wantID)
+	if gotCreds != testCreds || gotID != wantID {
+		t.Errorf("open = %+v, %q, want %+v, %q", gotCreds, gotID, testCreds, wantID)
 	}
 }
 
@@ -73,9 +72,8 @@ func TestArtOpenStoredSealedCover(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantCreds := credentials{user: "bob", hash: "abc", salt: "def"}
-	if wantID := "al-2"; gotCreds != wantCreds || gotID != wantID {
-		t.Errorf("open = %+v, %q, want %+v, %q", gotCreds, gotID, wantCreds, wantID)
+	if wantID := "al-2"; gotCreds != testCreds || gotID != wantID {
+		t.Errorf("open = %+v, %q, want %+v, %q", gotCreds, gotID, testCreds, wantID)
 	}
 }
 
