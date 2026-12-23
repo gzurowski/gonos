@@ -11,7 +11,7 @@ import (
 //
 // See: https://docs.sonos.com/docs/getmetadata
 func (c *Catalog) GetMetadata(ctx context.Context, id string, index, count int) (smapi.GetMetadataResponse, error) {
-	l, err := c.listPage(ctx, id, index, count)
+	l, err := c.listPage(ctx, id, newPageRequest(index, count))
 	if err != nil {
 		return smapi.GetMetadataResponse{}, err
 	}
@@ -28,11 +28,11 @@ func (c *Catalog) GetMetadataRecursive(ctx context.Context, id string, index, co
 	if !ok || directoryID == "" {
 		return c.GetMetadata(ctx, id, index, count)
 	}
-	l, err := c.directoryTrackList(ctx, directoryID)
+	d, err := c.client.DirectoryContent(ctx, c.creds, directoryID)
 	if err != nil {
 		return smapi.GetMetadataResponse{}, err
 	}
-	return smapi.GetMetadataResponse{Result: page(l, index, count)}, nil
+	return smapi.GetMetadataResponse{Result: c.trackPage(d.Songs, newPageRequest(index, count))}, nil
 }
 
 // GetMediaMetadata returns the track with the given ID.

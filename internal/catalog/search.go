@@ -30,32 +30,29 @@ var searchMenu = []smapi.MediaCollection{
 //
 // See: https://docs.sonos.com/docs/search
 func (c *Catalog) Search(ctx context.Context, id, term string, index, count int) (smapi.SearchResponse, error) {
-	l, err := c.searchList(ctx, id, strings.TrimSpace(term))
+	l, err := c.searchList(ctx, id, strings.TrimSpace(term), newPageRequest(index, count))
 	if err != nil {
 		return smapi.SearchResponse{}, err
 	}
-	return smapi.SearchResponse{Result: page(l, index, count)}, nil
+	return smapi.SearchResponse{Result: l}, nil
 }
 
-// searchList returns the first matches for the term, at most maxSearchResults.
-// Every page reads them again, so the total is the same for each page.
-// The category IDs are the IDs in searchMenu.
-// A term that is empty or too long has no matches and makes no call:
-// a Subsonic server answers an empty query with its whole library.
-func (c *Catalog) searchList(ctx context.Context, id, term string) (smapi.MediaList, error) {
+// Each page reads the first maxSearchResults matches to get the same total.
+func (c *Catalog) searchList(ctx context.Context, id, term string, p pageRequest) (smapi.MediaList, error) {
+	// Subsonic can return the whole library for an empty query.
 	if term == "" || len(term) > maxTermLength {
-		return smapi.MediaList{}, nil
+		return smapi.MediaList{Index: p.index}, nil
 	}
 	switch id {
 	case "artists":
 		artists, err := c.client.SearchArtists(ctx, c.creds, term, maxSearchResults)
-		return smapi.MediaList{Collections: c.artistItems(artists)}, err
+		return collectionPage(artists, p, c.artistItem), err
 	case "albums":
 		albums, err := c.client.SearchAlbums(ctx, c.creds, term, maxSearchResults)
-		return smapi.MediaList{Collections: c.albumItems(albums)}, err
+		return collectionPage(albums, p, c.albumItem), err
 	case "tracks":
 		songs, err := c.client.SearchSongs(ctx, c.creds, term, maxSearchResults)
-		return smapi.MediaList{Metadata: c.trackItems(songs)}, err
+		return c.trackPage(songs, p), err
 	}
 	return smapi.MediaList{}, smapi.ErrItemNotFound
 }

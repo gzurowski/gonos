@@ -1,31 +1,43 @@
 package catalog
 
-import "github.com/gzurowski/gonos/internal/smapi"
+import (
+	"github.com/gzurowski/gonos/internal/smapi"
+	"github.com/gzurowski/gonos/internal/subsonic"
+)
 
 // maxPageSize is the largest page that Sonos S2 accepts.
 //
 // See: https://docs.sonos.com/docs/add-pagination
 const maxPageSize = 100
 
-// page returns the part of the list l that a request asks for: at most count items
-// from index on, and never more than maxPageSize. Tracks count before containers,
-// which is the order they are sent in.
-// Sonos rejects a page with more items than it asked for.
-//
-// See: https://docs.sonos.com/docs/add-pagination
-func page(l smapi.MediaList, index, count int) smapi.MediaList {
-	tracks, containers := len(l.Metadata), len(l.Collections)
-	// Both numbers come from the request. They are clamped and never added,
-	// so they cannot overflow or reach outside the list.
-	index, count = max(index, 0), min(max(count, 0), maxPageSize)
-	l.Metadata = window(l.Metadata, index, count)
-	l.Collections = window(l.Collections, max(index-tracks, 0), count-len(l.Metadata))
-	l.Index, l.Count, l.Total = index, len(l.Metadata)+len(l.Collections), tracks+containers
-	return l
+type pageRequest struct {
+	index int
+	count int
 }
 
-// window returns at most count of the items, from index on.
-func window[T any](items []T, index, count int) []T {
-	items = items[min(index, len(items)):]
-	return items[:min(count, len(items))]
+// Sonos expects the requested index even past the end of the list.
+func newPageRequest(index, count int) pageRequest {
+	return pageRequest{index: max(index, 0), count: min(max(count, 0), maxPageSize)}
+}
+
+// Slice in two steps because index + count can overflow.
+func window[T any](items []T, p pageRequest) []T {
+	items = items[min(p.index, len(items)):]
+	return items[:min(p.count, len(items))]
+}
+
+func (p pageRequest) menu(items []smapi.MediaCollection) smapi.MediaList {
+	entries := window(items, p)
+	return smapi.MediaList{Index: p.index, Count: len(entries), Total: len(items), Collections: entries}
+}
+
+// Select the page before mapping so only its items need cover URLs.
+func collectionPage[T any](items []T, p pageRequest, item func(T) smapi.MediaCollection) smapi.MediaList {
+	collections := mapItems(window(items, p), item)
+	return smapi.MediaList{Index: p.index, Count: len(collections), Total: len(items), Collections: collections}
+}
+
+func (c *Catalog) trackPage(songs []subsonic.Song, p pageRequest) smapi.MediaList {
+	tracks := mapItems(window(songs, p), c.trackItem)
+	return smapi.MediaList{Index: p.index, Count: len(tracks), Total: len(songs), Metadata: tracks}
 }

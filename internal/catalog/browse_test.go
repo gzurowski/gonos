@@ -179,8 +179,9 @@ func TestGetMetadataGenres(t *testing.T) {
 	// Arrange
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","genres":{"genre":[`+
-			`{"songCount":40,"albumCount":4,"value":"Ambient"},`+
 			`{"songCount":25,"albumCount":2,"value":"Hip-Hop/Rap"},`+
+			`{"songCount":4,"albumCount":0,"value":"Blues"},`+
+			`{"songCount":40,"albumCount":4,"value":"Ambient"},`+
 			`{"songCount":9,"albumCount":1,"value":"Rock"}]}}}`)
 	}))
 	defer srv.Close()
@@ -259,13 +260,19 @@ func TestGetMetadataPlaylists(t *testing.T) {
 	// Arrange
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","playlists":{"playlist":[`+
-			`{"id":"pl-1","name":"Road Trip","songCount":12},`+
+			`{"id":"`+strings.Repeat("x", maxIDLength)+`","name":"Invalid ID"},`+
+			`{"id":"pl-1","name":"Road Trip","songCount":12,"coverArt":"pl-1"},`+
 			`{"id":"pl-2","name":"Late Night","songCount":7,"coverArt":"pl-2"}]}}}`)
 	}))
 	defer srv.Close()
 	c := newTestCatalog(t, srv.URL)
+	var covers []string
+	c.artURI = func(creds subsonic.Credentials, id string) string {
+		covers = append(covers, id)
+		return testArtURI(creds, id)
+	}
 
-	// Act: the second playlist only
+	// Act: the second playlist with a valid ID
 	resp, err := c.GetMetadata(t.Context(), "playlists", 1, 1)
 	if err != nil {
 		t.Fatal(err)
@@ -275,6 +282,9 @@ func TestGetMetadataPlaylists(t *testing.T) {
 	// Assert
 	if err != nil {
 		t.Fatal(err)
+	}
+	if !slices.Equal(covers, []string{"pl-2"}) {
+		t.Errorf("covers = %q, want only pl-2", covers)
 	}
 	want := `<getMetadataResponse xmlns="http://www.sonos.com/Services/1.1"><getMetadataResult>` +
 		`<index>1</index><count>1</count><total>2</total>` +
