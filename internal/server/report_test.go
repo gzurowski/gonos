@@ -19,6 +19,7 @@ func TestHandleReport(t *testing.T) {
 		{"token with the Bearer scheme", "Bearer " + storedToken, report, http.StatusOK},
 		{"no token", "", report, http.StatusUnauthorized},
 		{"bad token", "not-a-token", report, http.StatusUnauthorized},
+		{"no token and invalid JSON", "", "items", http.StatusUnauthorized},
 		{"no JSON", storedToken, "items", http.StatusBadRequest},
 		{"body over the limit", storedToken, `{"items":[` + strings.Repeat(" ", maxReportSize) + `]}`, http.StatusBadRequest},
 	}
