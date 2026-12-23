@@ -151,6 +151,7 @@ func TestHandleArtSubsonicError(t *testing.T) {
 		body       string
 		wantStatus int // that the app gets
 	}{
+		{"wrong credentials", http.StatusOK, `{"subsonic-response":{"status":"failed","version":"1.16.1","error":{"code":40,"message":"cause"}}}`, http.StatusUnauthorized},
 		{"cover not found", http.StatusOK, `{"subsonic-response":{"status":"failed","version":"1.16.1","error":{"code":70,"message":"cause"}}}`, http.StatusNotFound},
 		{"server failure", http.StatusInternalServerError, "cause", http.StatusBadGateway},
 	}
@@ -173,6 +174,10 @@ func TestHandleArtSubsonicError(t *testing.T) {
 			// Assert: the app gets the status, but not the cause
 			if rec.Code != tt.wantStatus {
 				t.Errorf("status %d, want %d", rec.Code, tt.wantStatus)
+			}
+			// Cover URLs carry their own credentials.
+			if got := rec.Header().Get("WWW-Authenticate"); got != "" {
+				t.Errorf("WWW-Authenticate = %q, want no challenge", got)
 			}
 			if got, want := rec.Body.String(), http.StatusText(tt.wantStatus)+"\n"; got != want {
 				t.Errorf("body = %q, want %q", got, want)

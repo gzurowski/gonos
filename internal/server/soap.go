@@ -9,7 +9,6 @@ import (
 
 	"github.com/gzurowski/gonos/internal/catalog"
 	"github.com/gzurowski/gonos/internal/smapi"
-	"github.com/gzurowski/gonos/internal/subsonic"
 )
 
 // handleSOAP answers POST /ws/sonos, the endpoint for every SMAPI call.
@@ -24,8 +23,7 @@ func (s *server) handleSOAP(w http.ResponseWriter, r *http.Request) {
 	token, from := soapToken(headerToken, r)
 	addToRequestLine(r, slog.String("op", clip(req.XMLName.Local)), slog.String("token_from", from))
 	resp, err := s.dispatch(r.Context(), req, token)
-	err = subsonicFault(err)
-	if f, ok := errors.AsType[*smapi.Fault](err); ok {
+	if f, ok := soapFault(err); ok {
 		slog.Debug("SOAP fault", "op", req.XMLName.Local, "code", f.Code)
 		writeSOAP(w, http.StatusInternalServerError, f)
 		return
@@ -86,24 +84,6 @@ func (s *server) dispatch(ctx context.Context, req smapi.Request, token string) 
 		return c.Search(ctx, req.ID, req.Term, req.Index, req.Count)
 	}
 	return nil, errors.New("unsupported operation")
-}
-
-// subsonicFault maps Subsonic errors to corresponding Sonos faults.
-//
-// See: https://opensubsonic.github.io/docs/responses/error/
-// See: https://docs.sonos.com/docs/error-handling
-func subsonicFault(err error) error {
-	e, ok := errors.AsType[*subsonic.Error](err)
-	if !ok {
-		return err
-	}
-	switch e.Code {
-	case subsonic.CodeWrongCredentials:
-		return smapi.ErrLoginUnauthorized
-	case subsonic.CodeNotFound:
-		return smapi.ErrItemNotFound
-	}
-	return err
 }
 
 // writeSOAP sends v, a response or a fault, in a SOAP envelope.
