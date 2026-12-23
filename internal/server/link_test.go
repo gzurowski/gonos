@@ -1,167 +1,152 @@
 package server
 
 import (
-	"regexp"
-	"sync"
-	"sync/atomic"
+	"encoding/xml"
+	"errors"
+	"strings"
 	"testing"
-	"testing/synctest"
-	"time"
+
+	"github.com/gzurowski/gonos/internal/smapi"
 )
 
-func TestLinkCodesCreate(t *testing.T) {
-	// Arrange
-	var lc linkCodes
-
-	// Act
-	a := lc.create()
-	b := lc.create()
-
-	// Assert
-	if !regexp.MustCompile(`^[0-9a-f]{32}$`).MatchString(a) {
-		t.Errorf("code = %q, want 32 hex characters", a)
+func TestGetAppLink(t *testing.T) {
+	tests := []struct {
+		name      string
+		url       string
+		wantLogin string
+	}{
+		{"no base path", "https://gonos.example.com", "https://gonos.example.com/login"},
+		{"base path", "https://gonos.example.com/music", "https://gonos.example.com/music/login"},
 	}
-	if a == b {
-		t.Errorf("code %q created twice, want a new one each time", a)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			s := newTestServer(t, tt.url)
+
+			// Act
+			resp := s.getAppLink()
+			got, err := xml.Marshal(resp)
+
+			// Assert
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := `<getAppLinkResponse xmlns="http://www.sonos.com/Services/1.1"><getAppLinkResult><authorizeAccount>` +
+				`<appUrlStringId>AppLinkMessage</appUrlStringId><deviceLink>` +
+				`<regUrl>` + tt.wantLogin + `?linkCode=` + resp.LinkCode + `</regUrl>` +
+				`<linkCode>` + resp.LinkCode + `</linkCode><showLinkCode>false</showLinkCode>` +
+				`</deviceLink></authorizeAccount></getAppLinkResult></getAppLinkResponse>`
+			if string(got) != want {
+				t.Errorf("response = %s, want %s", got, want)
+			}
+			if !s.linkCodes.bind(resp.LinkCode, "token") {
+				t.Errorf("link code %q is not waiting for a login", resp.LinkCode)
+			}
+			if got := s.url.String(); got != tt.url {
+				t.Errorf("public URL = %q after the call, want %q", got, tt.url)
+			}
+		})
 	}
 }
 
-func TestLinkCodesPending(t *testing.T) {
+func TestGetDeviceAuthToken(t *testing.T) {
+	// Arrange: bob has logged in with the link code
+	s := &server{tokens: newTestTokenSealer(t, 1)}
+	code := s.linkCodes.create()
+	s.linkCodes.bind(code, storedToken)
+
+	// Act
+	resp, err := s.getDeviceAuthToken(code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := xml.Marshal(resp)
+
+	// Assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `<getDeviceAuthTokenResponse xmlns="http://www.sonos.com/Services/1.1"><getDeviceAuthTokenResult>` +
+		`<authToken>` + storedToken + `</authToken><privateKey>alwaysReauthenticate</privateKey>` +
+		// The hash is the SHA-256 of "bob".
+		`<userInfo><userIdHashCode>81b637d8fcd2c6da6359e6963113a1170de795e4b725b84d1e0b4cfd9ec58ce9</userIdHashCode>` +
+		`<nickname>bob</nickname></userInfo>` +
+		`</getDeviceAuthTokenResult></getDeviceAuthTokenResponse>`
+	if string(got) != want {
+		t.Errorf("response = %s, want %s", got, want)
+	}
+}
+
+func TestGetDeviceAuthTokenNotLinked(t *testing.T) {
 	// Arrange
-	var lc linkCodes
-	waiting := lc.create()
-	bound := lc.create()
-	lc.bind(bound, "token")
+	s := &server{tokens: newTestTokenSealer(t, 1)}
+	pending := s.linkCodes.create()
+	used := s.linkCodes.create()
+	s.linkCodes.bind(used, storedToken)
+	if _, err := s.getDeviceAuthToken(used); err != nil {
+		t.Fatal(err)
+	}
 
 	tests := []struct {
 		name string
 		code string
-		want bool
 	}{
-		{"waiting for its login", waiting, true},
-		{"bound to a token", bound, false},
-		{"unknown", "unknown", false},
-		{"empty", "", false},
+		{"no login yet", pending},
+		{"token already handed out", used},
+		{"unknown code", "abc"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
-			got := lc.pending(tt.code)
+			_, err := s.getDeviceAuthToken(tt.code)
 
 			// Assert
-			if got != tt.want {
-				t.Errorf("pending = %t, want %t", got, tt.want)
+			if !errors.Is(err, smapi.ErrNotLinked) {
+				t.Errorf("err = %v, want %v", err, smapi.ErrNotLinked)
 			}
 		})
 	}
 }
 
-func TestLinkCodesBind(t *testing.T) {
+func TestGetDeviceAuthTokenBadToken(t *testing.T) {
 	// Arrange
-	var lc linkCodes
-	code := lc.create()
+	s := &server{tokens: newTestTokenSealer(t, 1)}
+	code := s.linkCodes.create()
+	s.linkCodes.bind(code, "not a token")
 
 	// Act
-	first := lc.bind(code, "first")
-	second := lc.bind(code, "second")
-	unknown := lc.bind("unknown", "token")
-	got, _ := lc.take(code)
+	_, err := s.getDeviceAuthToken(code)
 
 	// Assert
-	if !first {
-		t.Error("pending code not bound")
+	if err == nil {
+		t.Fatal("no error, want one")
 	}
-	if second {
-		t.Error("code bound twice, want once")
-	}
-	if unknown {
-		t.Error("unknown code bound")
-	}
-	if got != "first" {
-		t.Errorf("token = %q, want %q", got, "first")
+	if _, ok := errors.AsType[*smapi.Fault](err); ok {
+		t.Errorf("err = %v is a fault, want an error that Sonos does not see", err)
 	}
 }
 
-func TestLinkCodesTake(t *testing.T) {
-	// Arrange
-	var lc linkCodes
-	code := lc.create()
-
-	// Act: Sonos asks before the login, after it, and once more
-	_, early := lc.take(code)
-	lc.bind(code, "token")
-	got, ok := lc.take(code)
-	_, again := lc.take(code)
-
-	// Assert
-	if early {
-		t.Error("took a token before the login")
-	}
-	if !ok || got != "token" {
-		t.Errorf("take = %q, %t, want %q, true", got, ok, "token")
-	}
-	if again {
-		t.Error("took the token twice, want once")
-	}
-}
-
-func TestLinkCodesTakeConcurrently(t *testing.T) {
-	// Arrange
-	var lc linkCodes
-	code := lc.create()
-	lc.bind(code, "token")
-
-	// Act
-	var taken atomic.Int32
-	var wg sync.WaitGroup
-	for range 8 {
-		wg.Go(func() {
-			if _, ok := lc.take(code); ok {
-				taken.Add(1)
-			}
-		})
-	}
-	wg.Wait()
-
-	// Assert
-	if got := taken.Load(); got != 1 {
-		t.Errorf("token taken %d times, want once", got)
-	}
-}
-
-func TestLinkCodesExpire(t *testing.T) {
+func TestNickname(t *testing.T) {
 	tests := []struct {
 		name string
-		age  time.Duration
-		want bool
+		user string
+		want string
 	}{
-		{"just before the end", linkCodeTTL - time.Nanosecond, true},
-		{"at the end", linkCodeTTL, false},
+		{"short", "bob", "bob"},
+		{"at the limit", strings.Repeat("a", 32), strings.Repeat("a", 32)},
+		{"too long", strings.Repeat("a", 33), strings.Repeat("a", 32)},
+		// The limit counts characters, and an é takes two bytes.
+		{"too long, two bytes per character", strings.Repeat("é", 33), strings.Repeat("é", 32)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// The bubble has a fake clock, so the test does not wait.
-			synctest.Test(t, func(t *testing.T) {
-				// Arrange
-				var lc linkCodes
-				pending := lc.create()
-				bound := lc.create()
-				lc.bind(bound, "token")
+			// Act
+			got := nickname(tt.user)
 
-				// Act
-				time.Sleep(tt.age)
-				synctest.Wait() // until the timers that were due have run
-				gotBind := lc.bind(pending, "token")
-				_, gotTake := lc.take(bound)
-
-				// Assert
-				if gotBind != tt.want {
-					t.Errorf("bind = %t, want %t", gotBind, tt.want)
-				}
-				if gotTake != tt.want {
-					t.Errorf("take = %t, want %t", gotTake, tt.want)
-				}
-			})
+			// Assert
+			if got != tt.want {
+				t.Errorf("nickname = %q, want %q", got, tt.want)
+			}
 		})
 	}
 }

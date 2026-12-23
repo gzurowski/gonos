@@ -6,12 +6,35 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 
+	"github.com/gzurowski/gonos/internal/catalog"
+	"github.com/gzurowski/gonos/internal/smapi"
 	"github.com/gzurowski/gonos/internal/subsonic"
 )
 
 // streamHeaders are the headers of a Subsonic stream that the player gets.
 var streamHeaders = []string{"Content-Type", "Content-Length", "Content-Range", "Accept-Ranges"}
+
+// getMediaURI returns the URL of the audio stream of the track with the given ID.
+// The URL holds no secret: the player gets the token of this request as a header
+// and sends it with each request for the stream.
+// The URL starts with the configured public URL, never with a value from the request.
+//
+// See: https://docs.sonos.com/docs/getmediauri
+func (s *server) getMediaURI(token, id string) (smapi.GetMediaURIResponse, error) {
+	trackID, ok := catalog.ParseTrackID(id)
+	// JoinPath treats dot segments as relative paths.
+	if !ok || trackID == "." || trackID == ".." {
+		return smapi.GetMediaURIResponse{}, smapi.ErrItemNotFound
+	}
+	// The ID is escaped, so that it stays one element of the path.
+	streamURL := s.url.JoinPath("stream", url.PathEscape(trackID))
+	return smapi.GetMediaURIResponse{
+		URI:         streamURL.String(),
+		HTTPHeaders: []smapi.HTTPHeader{{Name: "authorization", Value: token}},
+	}, nil
+}
 
 // handleStream answers GET and HEAD /stream/{id}, the URL that getMediaURI hands out.
 // It sends the song from Subsonic to the player.
