@@ -7,6 +7,36 @@ import (
 	"strconv"
 )
 
+// MusicFolder is one of the folders that the server reads its music from.
+//
+// See: https://opensubsonic.github.io/docs/responses/musicfolder/
+type MusicFolder struct {
+	ID   int    `json:"id"` // a number, where every other ID is a string
+	Name string `json:"name"`
+}
+
+// Directory is a folder below a music folder.
+//
+// See: https://opensubsonic.github.io/docs/responses/artist/
+type Directory struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// AlbumCount is the number of directories in the directory (optional).
+	// Gonic sends it in the answer of getIndexes. OpenSubsonic does not define the field.
+	AlbumCount *int `json:"albumCount"`
+	// CoverArt is the ID of the cover image (optional).
+	// Gonic sends it in the answer of getIndexes and for each directory in the answer of getMusicDirectory.
+	CoverArt string `json:"coverArt"`
+}
+
+// MusicDirectory is one directory with its content: its directories and its songs,
+// each list in the order of the server.
+type MusicDirectory struct {
+	Directory
+	Directories []Directory
+	Songs       []Song
+}
+
 // MusicFolders returns the music folders, in the order of the server.
 //
 // See: https://opensubsonic.github.io/docs/endpoints/getmusicfolders/
