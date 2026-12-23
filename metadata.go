@@ -276,12 +276,16 @@ func (s *server) track(ctx context.Context, creds credentials, id string) (media
 // listPage returns the page of the list with the given ID that a request asks for.
 // An album list can be very long, so Subsonic cuts its page.
 // gonos reads every other list as a whole and cuts the page itself.
+// A directory needs more calls, but only for the items in its page.
 func (s *server) listPage(ctx context.Context, creds credentials, id string, index, count int) (mediaList, error) {
 	if listType, ok := strings.CutPrefix(id, "albums:"); ok && albumListTypes[listType] {
 		return s.albumListPage(ctx, creds, albumList{listType: listType}, index, count)
 	}
 	if name, ok := strings.CutPrefix(id, "genre:"); ok && name != "" {
 		return s.albumListPage(ctx, creds, albumList{listType: "byGenre", genre: name}, index, count)
+	}
+	if directoryID, ok := strings.CutPrefix(id, "directory:"); ok && directoryID != "" {
+		return s.directoryListPage(ctx, creds, directoryID, index, count)
 	}
 	l, err := s.list(ctx, creds, id)
 	if err != nil {
@@ -320,9 +324,6 @@ func (s *server) list(ctx context.Context, creds credentials, id string) (mediaL
 	}
 	if musicFolderID, ok := parseMusicFolderID(id); ok {
 		return s.musicFolderDirectoryList(ctx, creds, musicFolderID)
-	}
-	if directoryID, ok := strings.CutPrefix(id, "directory:"); ok && directoryID != "" {
-		return s.directoryList(ctx, creds, directoryID)
 	}
 	return mediaList{}, smapi.ErrItemNotFound
 }
@@ -542,6 +543,33 @@ func (s *server) directoryTrackList(ctx context.Context, creds credentials, dire
 	return mediaList{Metadata: s.trackItems(creds, songs)}, nil
 }
 
+// directoryListPage returns the page of the directory with the given Subsonic ID that a request asks for.
+// A directory in the page that has tracks of its own goes out as an album.
+// Subsonic does not say in a list which directory has tracks, so gonos reads each directory
+// of the page: one more call for each, one after the other, and at most maxPageSize.
+func (s *server) directoryListPage(ctx context.Context, creds credentials, directoryID string, index, count int) (mediaList, error) {
+	l, err := s.directoryList(ctx, creds, directoryID)
+	if err != nil {
+		return mediaList{}, err
+	}
+	l = page(l, index, count)
+	// All calls share one time limit, so a slow server cannot hold the request for one timeout per directory.
+	ctx, cancel := context.WithTimeout(ctx, subsonicTimeout)
+	defer cancel()
+	for i, item := range l.Collections {
+		// Every container in the list of a directory is a directory.
+		_, songs, err := s.subsonic.directoryContent(ctx, creds, strings.TrimPrefix(item.ID, "directory:"))
+		if err != nil {
+			return mediaList{}, err
+		}
+		if len(songs) == 0 {
+			continue
+		}
+		l.Collections[i] = directoryAlbumItem(item, songs[0])
+	}
+	return l, nil
+}
+
 // directoryItems returns one item for each directory.
 func directoryItems(dirs []directory) []mediaCollection {
 	items := make([]mediaCollection, len(dirs))
@@ -561,6 +589,14 @@ func directoryItem(d directory) mediaCollection {
 		return item
 	}
 	item.ItemType, item.CanPlay = itemAlbum, true
+	return item
+}
+
+// directoryAlbumItem returns the item of a directory with tracks of its own: an album that the user can play.
+// A directory has no artist, so the album gets the artist of its first track.
+func directoryAlbumItem(item mediaCollection, first song) mediaCollection {
+	item.ItemType, item.CanPlay = itemAlbum, true
+	item.Artist, item.ArtistID = first.Artist, prefixedID("artist:", first.ArtistID)
 	return item
 }
 

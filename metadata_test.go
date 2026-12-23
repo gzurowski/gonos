@@ -796,11 +796,107 @@ func TestGetMetadataMusicFolderDirectoryKinds(t *testing.T) {
 	}
 }
 
+func TestGetMetadataDirectoryKinds(t *testing.T) {
+	// A directory with three directories: one has songs, one has only a directory, and one is empty.
+	children := map[string]string{
+		"al-3": `{"id":"al-4","title":"First Album","isDir":true},{"id":"al-5","title":"Second Album","isDir":true},{"id":"al-6","title":"Empty","isDir":true}`,
+		"al-4": `{"id":"tr-8","title":"First Song","isDir":false,"artist":"CARNÚN","artistId":"ar-1"},{"id":"tr-9","title":"Second Song","isDir":false,"artist":"IOK-1","artistId":"ar-2"}`,
+		"al-5": `{"id":"al-7","title":"Disc 1","isDir":true}`,
+		"al-6": ``,
+	}
+	const (
+		withSongs     = `<mediaCollection><id>directory:al-4</id><itemType>album</itemType><title>First Album</title><artist>CARNÚN</artist><artistId>artist:ar-1</artistId><canPlay>true</canPlay></mediaCollection>`
+		withDirectory = `<mediaCollection><id>directory:al-5</id><itemType>container</itemType><title>Second Album</title></mediaCollection>`
+		empty         = `<mediaCollection><id>directory:al-6</id><itemType>container</itemType><title>Empty</title></mediaCollection>`
+	)
+	tests := []struct {
+		name      string
+		index     int
+		count     int
+		want      string   // the numbers and the items in the result
+		wantAsked []string // the directories that Subsonic is asked for
+	}{
+		{
+			"whole list", 0, 100,
+			`<index>0</index><count>3</count><total>3</total>` + withSongs + withDirectory + empty,
+			[]string{"al-3", "al-4", "al-5", "al-6"},
+		},
+		{
+			// Only a directory in the page costs a call.
+			"second item only", 1, 1,
+			`<index>1</index><count>1</count><total>3</total>` + withDirectory,
+			[]string{"al-3", "al-5"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			var asked []string
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				id := r.URL.Query().Get("id")
+				asked = append(asked, id)
+				io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","directory":{"id":"`+id+`","child":[`+children[id]+`]}}}`)
+			}))
+			defer srv.Close()
+			s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
+
+			// Act
+			resp, err := s.getMetadata(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "directory:al-3", tt.index, tt.count)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := xml.Marshal(resp)
+
+			// Assert: only the directory with songs is an album, with the artist of its first song
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := `<getMetadataResponse xmlns="http://www.sonos.com/Services/1.1"><getMetadataResult>` + tt.want + `</getMetadataResult></getMetadataResponse>`
+			if string(got) != want {
+				t.Errorf("response = %s, want %s", got, want)
+			}
+			if !slices.Equal(asked, tt.wantAsked) {
+				t.Errorf("directories read = %v, want %v", asked, tt.wantAsked)
+			}
+		})
+	}
+}
+
+func TestGetMetadataDirectoryKindError(t *testing.T) {
+	// Arrange: the password changes after gonos read the list of the directory
+	calls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls++
+		if calls > 1 {
+			io.WriteString(w, `{"subsonic-response":{"status":"failed","version":"1.16.1","error":{"code":40,"message":"Wrong username or password"}}}`)
+			return
+		}
+		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","directory":{"id":"al-3","name":"CARNÚN","child":[`+
+			`{"id":"al-4","title":"First Album","isDir":true}]}}}`)
+	}))
+	defer srv.Close()
+	s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
+
+	// Act
+	_, err := s.getMetadata(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "directory:al-3", 0, 100)
+
+	// Assert: the error of the second call is the answer, not a list with a container
+	if !errors.Is(err, smapi.ErrLoginUnauthorized) {
+		t.Errorf("err = %v, want %v", err, smapi.ErrLoginUnauthorized)
+	}
+}
+
 func TestGetMetadataDirectory(t *testing.T) {
 	// Arrange: a directory with a directory and a song
 	var gotID string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		gotID = r.URL.Query().Get("id")
+		id := r.URL.Query().Get("id")
+		if id == "al-4" {
+			// gonos also reads the directory in the list, which has no songs.
+			io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","directory":{"id":"al-4","name":"First Album"}}}`)
+			return
+		}
+		gotID = id
 		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","directory":{"id":"al-3","name":"CARNÚN","child":[`+
 			`{"id":"al-4","title":"First Album","isDir":true},`+
 			`{"id":"tr-9","title":"Loose Song","isDir":false,"album":"CARNÚN","albumId":"al-3","artist":"CARNÚN","artistId":"ar-1",`+
