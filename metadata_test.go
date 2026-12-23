@@ -863,26 +863,47 @@ func TestGetMetadataDirectoryKinds(t *testing.T) {
 }
 
 func TestGetMetadataDirectoryKindError(t *testing.T) {
-	// Arrange: the password changes after gonos read the list of the directory
-	calls := 0
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		calls++
-		if calls > 1 {
-			io.WriteString(w, `{"subsonic-response":{"status":"failed","version":"1.16.1","error":{"code":40,"message":"Wrong username or password"}}}`)
-			return
+	// Arrange: the second of three directories is gone when gonos reads it
+	var asked []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		id := r.URL.Query().Get("id")
+		asked = append(asked, id)
+		switch id {
+		case "al-3":
+			io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","directory":{"id":"al-3","child":[`+
+				`{"id":"al-4","title":"First Album","isDir":true},{"id":"al-5","title":"Second Album","isDir":true},{"id":"al-6","title":"Third Album","isDir":true}]}}}`)
+		case "al-4":
+			io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","directory":{"id":"al-4","child":[`+
+				`{"id":"tr-8","title":"First Song","isDir":false,"artist":"CARNÚN","artistId":"ar-1"}]}}}`)
+		default:
+			io.WriteString(w, `{"subsonic-response":{"status":"failed","version":"1.16.1","error":{"code":70,"message":"Directory not found"}}}`)
 		}
-		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","directory":{"id":"al-3","name":"CARNÚN","child":[`+
-			`{"id":"al-4","title":"First Album","isDir":true}]}}}`)
 	}))
 	defer srv.Close()
 	s := &server{subsonic: newTestSubsonicClient(t, srv.URL)}
 
 	// Act
-	_, err := s.getMetadata(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "directory:al-3", 0, 100)
+	resp, err := s.getMetadata(t.Context(), credentials{user: "bob", hash: "abc", salt: "def"}, "directory:al-3", 0, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := xml.Marshal(resp)
 
-	// Assert: the error of the second call is the answer, not a list with a container
-	if !errors.Is(err, smapi.ErrLoginUnauthorized) {
-		t.Errorf("err = %v, want %v", err, smapi.ErrLoginUnauthorized)
+	// Assert: the page goes out, and the directories from the failed call on are containers
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `<getMetadataResponse xmlns="http://www.sonos.com/Services/1.1"><getMetadataResult><index>0</index><count>3</count><total>3</total>` +
+		`<mediaCollection><id>directory:al-4</id><itemType>album</itemType><title>First Album</title><artist>CARNÚN</artist><artistId>artist:ar-1</artistId><canPlay>true</canPlay></mediaCollection>` +
+		`<mediaCollection><id>directory:al-5</id><itemType>container</itemType><title>Second Album</title></mediaCollection>` +
+		`<mediaCollection><id>directory:al-6</id><itemType>container</itemType><title>Third Album</title></mediaCollection>` +
+		`</getMetadataResult></getMetadataResponse>`
+	if string(got) != want {
+		t.Errorf("response = %s, want %s", got, want)
+	}
+	// After the error, gonos reads no more directories.
+	if want := []string{"al-3", "al-4", "al-5"}; !slices.Equal(asked, want) {
+		t.Errorf("directories read = %v, want %v", asked, want)
 	}
 }
 

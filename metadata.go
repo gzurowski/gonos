@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/xml"
+	"log/slog"
 	"slices"
 	"strconv"
 	"strings"
@@ -560,7 +561,9 @@ func (s *server) directoryListPage(ctx context.Context, creds credentials, direc
 		// Every container in the list of a directory is a directory.
 		_, songs, err := s.subsonic.directoryContent(ctx, creds, strings.TrimPrefix(item.ID, "directory:"))
 		if err != nil {
-			return mediaList{}, err
+			// After the time limit, every further call fails at once, so stop and send the rest as containers.
+			slog.Warn("directory kind check failed", "err", err)
+			break
 		}
 		if len(songs) == 0 {
 			continue
