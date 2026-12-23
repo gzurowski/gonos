@@ -1,4 +1,4 @@
-package main
+package server
 
 import (
 	"bytes"
@@ -280,16 +280,17 @@ func TestHandleSOAPGetExtendedMetadata(t *testing.T) {
 		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","song":{"id":"42","title":"First Song","coverArt":"al-2"}}}`)
 	}))
 	defer srv.Close()
-	s := newTestServer(t, "https://gonos.example.com")
-	s.tokens = newTestTokenSealer(t, 1)
-	s.subsonic = newTestSubsonicClient(t, srv.URL)
-	s.art = newTestArtSealer(t, 1)
+	publicURL := testURL(t, "https://gonos.example.com/music")
+	handler, err := New(publicURL, newTestSubsonicClient(t, srv.URL), testSecret(1))
+	if err != nil {
+		t.Fatal(err)
+	}
 	rec := httptest.NewRecorder()
 	body := soapEnvelopeWithToken(storedToken, `<getExtendedMetadata xmlns="http://www.sonos.com/Services/1.1"><id>track:42</id></getExtendedMetadata>`)
-	req := httptest.NewRequest(http.MethodPost, "/ws/sonos", strings.NewReader(body))
+	req := httptest.NewRequest(http.MethodPost, "/music/ws/sonos", strings.NewReader(body))
 
 	// Act
-	s.routes().ServeHTTP(rec, req)
+	handler.ServeHTTP(rec, req)
 
 	// Assert
 	if rec.Code != http.StatusOK {
@@ -298,8 +299,8 @@ func TestHandleSOAPGetExtendedMetadata(t *testing.T) {
 	if want := "<getExtendedMetadataResult><mediaMetadata><id>track:42</id><itemType>track</itemType><title>First Song</title>"; !strings.Contains(rec.Body.String(), want) {
 		t.Errorf("body = %s, want it to contain %s", rec.Body, want)
 	}
-	want := "<albumArtURI>https://gonos.example.com/art/sealed(bob,abc,def,al-2)/size/180</albumArtURI>"
-	if got := openSealedCovers(t, s.art, rec.Body.String()); !strings.Contains(got, want) {
+	want := "<albumArtURI>https://gonos.example.com/music/art/sealed(bob,abc,def,al-2)/size/180</albumArtURI>"
+	if got := openSealedCovers(t, newTestArtSealer(t, 1), rec.Body.String()); !strings.Contains(got, want) {
 		t.Errorf("body = %s, want it to contain %s", got, want)
 	}
 }

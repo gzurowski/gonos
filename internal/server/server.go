@@ -1,4 +1,5 @@
-package main
+// Package server provides the HTTP handlers for Gonos.
+package server
 
 import (
 	"fmt"
@@ -13,7 +14,6 @@ import (
 // maxRequestSize is the maximum size of a request body.
 const maxRequestSize = 64 << 10 // 64 KiB
 
-// server represents the HTTP server.
 type server struct {
 	started   time.Time
 	url       *url.URL
@@ -23,23 +23,24 @@ type server struct {
 	linkCodes linkCodes
 }
 
-// newServer returns a server for the given configuration.
-func newServer(cfg config) (*server, error) {
-	tokens, err := newTokenSealer(cfg.secret)
+// New returns a handler that serves all routes below the path in publicURL.
+func New(publicURL *url.URL, client *subsonic.Client, secret []byte) (http.Handler, error) {
+	tokens, err := newTokenSealer(secret)
 	if err != nil {
 		return nil, fmt.Errorf("create token sealer: %w", err)
 	}
-	art, err := newArtSealer(cfg.secret)
+	art, err := newArtSealer(secret)
 	if err != nil {
 		return nil, fmt.Errorf("create art sealer: %w", err)
 	}
-	return &server{
+	s := &server{
 		started:  time.Now(),
-		url:      cfg.url,
-		subsonic: subsonic.NewClient(cfg.subsonicURL),
+		url:      publicURL,
+		subsonic: client,
 		tokens:   tokens,
 		art:      art,
-	}, nil
+	}
+	return s.handler(), nil
 }
 
 // handler returns the handler for every request: the routes below the base path,
@@ -66,7 +67,6 @@ func mount(base string, h http.Handler) http.Handler {
 
 func (s *server) routes() http.Handler {
 	mux := http.NewServeMux()
-	// root path handler
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, _ *http.Request) {
 		fmt.Fprintln(w, "gonos")
 	})

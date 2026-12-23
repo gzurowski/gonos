@@ -4,4 +4,4 @@
 *
 !go.mod
 !**/*.go
-!login.html
+!internal/server/login.html

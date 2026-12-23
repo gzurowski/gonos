@@ -10,6 +10,9 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
+
+	"github.com/gzurowski/gonos/internal/server"
+	"github.com/gzurowski/gonos/internal/subsonic"
 )
 
 // Docker sends SIGKILL after 10 seconds, so shutdown has to finish sooner.
@@ -37,7 +40,8 @@ func run(ctx context.Context, getenv func(string) string) error {
 	}
 	level.Set(cfg.logLevel)
 
-	s, err := newServer(cfg)
+	client := subsonic.NewClient(cfg.subsonicURL)
+	handler, err := server.New(cfg.url, client, cfg.secret)
 	if err != nil {
 		return err
 	}
@@ -48,7 +52,7 @@ func run(ctx context.Context, getenv func(string) string) error {
 	}
 	slog.Info("listening", "addr", ln.Addr().String(), "url", cfg.url.String())
 
-	return serve(ctx, ln, s.handler())
+	return serve(ctx, ln, handler)
 }
 
 // serve answers requests on ln until ctx is cancelled.
