@@ -33,6 +33,9 @@ func (c *Catalog) randomAlbumList(ctx context.Context, p pageRequest) (smapi.Med
 // albumListPage returns one page of the given album list.
 // Subsonic reports no total, so the page is followed by a search for the end of the list.
 func (c *Catalog) albumListPage(ctx context.Context, list subsonic.AlbumList, p pageRequest) (smapi.MediaList, error) {
+	ctx, cancel := context.WithTimeout(ctx, subsonic.RequestTimeout)
+	defer cancel()
+
 	// The response repeats the index of the request. Only the offset that Subsonic gets has a limit.
 	// Within these limits, sums with the offset cannot overflow.
 	offset := min(p.index, maxAlbumListSize)
