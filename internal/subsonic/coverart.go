@@ -10,7 +10,6 @@ import (
 	"strings"
 )
 
-// maxCoverArtSize limits the size of a cover image.
 const maxCoverArtSize = 8 << 20 // 8 MiB
 
 // CoverArt is a cover image.

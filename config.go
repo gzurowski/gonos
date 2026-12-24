@@ -31,7 +31,6 @@ type config struct {
 	logLevel    slog.Level
 }
 
-// loadConfig loads the configuration from the environment using getenv.
 func loadConfig(getenv func(string) string) (config, error) {
 	// Sonos only supports https for callbacks:
 	publicURL, err := parseURL(getenv("GONOS_URL"), "https")

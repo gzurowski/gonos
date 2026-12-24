@@ -13,6 +13,9 @@ import (
 
 // handleSOAP answers POST /ws/sonos, the endpoint for every SMAPI call.
 // It logs the operation, but not the body which contains the token.
+// SOAP 1.1 requires status 500 for every fault, also for an expected one such as smapi.ErrNotLinked.
+//
+// See: https://www.w3.org/TR/2000/NOTE-SOAP-20000508/#_Toc478383529
 func (s *server) handleSOAP(w http.ResponseWriter, r *http.Request) {
 	req, headerToken, err := smapi.ReadRequest(r.Body)
 	if err != nil {

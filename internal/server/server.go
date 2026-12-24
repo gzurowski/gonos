@@ -11,7 +11,6 @@ import (
 	"github.com/gzurowski/gonos/internal/subsonic"
 )
 
-// maxRequestSize is the maximum size of a request body.
 const maxRequestSize = 64 << 10 // 64 KiB
 
 type server struct {

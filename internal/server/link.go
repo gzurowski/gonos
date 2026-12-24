@@ -9,7 +9,9 @@ import (
 	"github.com/gzurowski/gonos/internal/smapi"
 )
 
-// privateKey is sent to Sonos with every token.
+// privateKey is sent to Sonos with every token. It is not a secret: a service needs
+// a real key only to refresh tokens, and gonos refreshes none.
+// Keep this value from the Sonos docs.
 //
 // See: https://docs.sonos.com/docs/add-browser-authentication#success-response-to-getdeviceauthtoken
 const privateKey = "alwaysReauthenticate"

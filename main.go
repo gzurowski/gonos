@@ -21,6 +21,7 @@ const shutdownGrace = 5 * time.Second
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 
+	// After the first signal, stop catching signals, so that a second Ctrl+C ends Gonos at once.
 	context.AfterFunc(ctx, stop)
 
 	if err := run(ctx, os.Getenv); err != nil {
@@ -62,6 +63,7 @@ func serve(ctx context.Context, ln net.Listener, h http.Handler) error {
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		IdleTimeout:       2 * time.Minute,
+		// No WriteTimeout: it would cut off a stream, which can take as long as the song.
 	}
 
 	errc := make(chan error, 1)
