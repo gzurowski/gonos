@@ -9,6 +9,7 @@ import (
 
 func TestHandleReport(t *testing.T) {
 	const report = `{"items":[{"objectId":"track:42","type":"final","durationPlayedMillis":45000}]}`
+	atLimit := report + strings.Repeat(" ", maxRequestSize-len(report))
 	tests := []struct {
 		name          string
 		authorization string
@@ -21,12 +22,18 @@ func TestHandleReport(t *testing.T) {
 		{"bad token", "not-a-token", report, http.StatusUnauthorized},
 		{"no token and invalid JSON", "", "items", http.StatusUnauthorized},
 		{"no JSON", storedToken, "items", http.StatusBadRequest},
-		{"body over the limit", storedToken, `{"items":[` + strings.Repeat(" ", maxReportSize) + `]}`, http.StatusBadRequest},
+		{"two reports", storedToken, report + report, http.StatusBadRequest},
+		{"trailing text", storedToken, report + " extra", http.StatusBadRequest},
+		{"body at the limit", storedToken, atLimit, http.StatusOK},
+		{"trailing space over the limit", storedToken, atLimit + " ", http.StatusBadRequest},
+		{"body over the limit", storedToken, `{"items":[` + strings.Repeat(" ", maxRequestSize) + `]}`, http.StatusBadRequest},
 	}
+	s := newTestServer(t, "https://gonos.example.com")
+	s.tokens = newTestTokenSealer(t, 1)
+	h := s.handler()
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// Arrange: a server without a Subsonic client, so that a call to Subsonic fails the test
-			s := &server{tokens: newTestTokenSealer(t, 1)}
+			// Arrange
 			rec := httptest.NewRecorder()
 			req := httptest.NewRequest(http.MethodPost, "/report/timePlayed", strings.NewReader(tt.body))
 			if tt.authorization != "" {
@@ -34,7 +41,7 @@ func TestHandleReport(t *testing.T) {
 			}
 
 			// Act
-			s.routes().ServeHTTP(rec, req)
+			h.ServeHTTP(rec, req)
 
 			// Assert
 			if rec.Code != tt.want {
