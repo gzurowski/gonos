@@ -2,13 +2,10 @@ package server
 
 import (
 	"encoding/json"
+	"io"
 	"log/slog"
 	"net/http"
 )
-
-// maxReportSize is the largest body of a report that Gonos reads.
-// A report names a few tracks, in a few hundred bytes each.
-const maxReportSize = 64 << 10
 
 // timePlayedReport is the body of a report that the player sends when a track stops.
 type timePlayedReport struct {
@@ -28,8 +25,8 @@ func (s *server) handleReport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var rep timePlayedReport
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxReportSize)).Decode(&rep); err != nil {
+	rep, err := readReport(r.Body)
+	if err != nil {
 		slog.Warn("bad report", "err", err)
 		http.Error(w, http.StatusText(http.StatusBadRequest), http.StatusBadRequest)
 		return
@@ -39,4 +36,17 @@ func (s *server) handleReport(w http.ResponseWriter, r *http.Request) {
 		slog.Debug("report", "type", clip(item.Type), "object_id", clip(item.ObjectID), "played_ms", item.DurationPlayedMillis)
 	}
 	// The player gets status 200 with an empty body.
+}
+
+func readReport(r io.Reader) (timePlayedReport, error) {
+	// Read the entire body so the server's size limit also covers trailing whitespace.
+	data, err := io.ReadAll(r)
+	if err != nil {
+		return timePlayedReport{}, err
+	}
+	var rep timePlayedReport
+	if err := json.Unmarshal(data, &rep); err != nil {
+		return timePlayedReport{}, err
+	}
+	return rep, nil
 }
