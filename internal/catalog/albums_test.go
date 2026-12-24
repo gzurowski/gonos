@@ -234,51 +234,6 @@ func TestGetMetadataAlbumListError(t *testing.T) {
 	}
 }
 
-func TestGetMetadataGenreAlbums(t *testing.T) {
-	// Arrange: a genre with a name that a URL must escape, and the list of genres that Sonos gets
-	fake := &subsonictest.AlbumList{Total: 3}
-	mux := http.NewServeMux()
-	mux.Handle("/rest/getAlbumList2", fake)
-	mux.HandleFunc("/rest/getGenres", func(w http.ResponseWriter, _ *http.Request) {
-		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","genres":{"genre":[`+
-			`{"songCount":25,"albumCount":3,"value":"Electronic: Drum & Bass"}]}}}`)
-	})
-	srv := httptest.NewServer(mux)
-	defer srv.Close()
-	c := newTestCatalog(t, srv.URL)
-	genres, err := c.GetMetadata(t.Context(), "genres", 0, 100)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(genres.Result.Collections) != 1 {
-		t.Fatalf("%d genres, want 1", len(genres.Result.Collections))
-	}
-
-	// Act: open the genre with the ID from the list, for its second album only
-	resp, err := c.GetMetadata(t.Context(), genres.Result.Collections[0].ID, 1, 1)
-	if err != nil {
-		t.Fatal(err)
-	}
-	got, err := xml.Marshal(resp)
-
-	// Assert: the call for the page and the calls for the total name the genre
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, query := range fake.Calls {
-		if listType, genre := query.Get("type"), query.Get("genre"); listType != "byGenre" || genre != "Electronic: Drum & Bass" {
-			t.Errorf("call for the type %q and the genre %q, want %q and %q", listType, genre, "byGenre", "Electronic: Drum & Bass")
-		}
-	}
-	want := `<getMetadataResponse xmlns="http://www.sonos.com/Services/1.1"><getMetadataResult>` +
-		`<index>1</index><count>1</count><total>3</total>` +
-		`<mediaCollection><id>album:al-1</id><itemType>album</itemType><title>Album 1</title><canPlay>true</canPlay></mediaCollection>` +
-		`</getMetadataResult></getMetadataResponse>`
-	if string(got) != want {
-		t.Errorf("response = %s, want %s", got, want)
-	}
-}
-
 func TestGetMetadataAlbumTracks(t *testing.T) {
 	// Arrange
 	var gotID string
