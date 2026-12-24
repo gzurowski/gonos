@@ -2,6 +2,7 @@
 
 Gonos connects Sonos to a Subsonic-compatible music server such as
 [Gonic](https://github.com/sentriz/gonic) or [Navidrome](https://www.navidrome.org/).
+Available as a lightweight Docker image.
 
 ## How it works
 
@@ -10,6 +11,12 @@ It translates [Sonos Music API](https://docs.sonos.com/docs/smapi) requests into
 
 Sonos needs a public HTTPS URL for Gonos.
 Your music server can stay on your private network.
+
+## Docker image
+
+The Docker image contains only the Gonos binary and a bundle of trusted root certificates.
+Omitting the shell and system utilities keeps the image lightweight and reduces its attack surface.
+Gonos runs as a non-root user by default.
 
 ## Configuration
 
