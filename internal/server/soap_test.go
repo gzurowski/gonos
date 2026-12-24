@@ -76,6 +76,37 @@ func TestHandleSOAP(t *testing.T) {
 	}
 }
 
+func TestHandleSOAPBodyLimit(t *testing.T) {
+	// Arrange
+	s := newTestServer(t, "https://gonos.example.com")
+	s.tokens = newTestTokenSealer(t, 1)
+	h := s.handler()
+	code := s.linkCodes.create()
+	s.linkCodes.bind(code, storedToken)
+	body := soapEnvelope(`<getDeviceAuthToken><linkCode>` + code + `</linkCode></getDeviceAuthToken>`)
+	atLimit := body + strings.Repeat(" ", maxRequestSize-len(body))
+	post := func(body string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/ws/sonos", strings.NewReader(body)))
+		return rec
+	}
+
+	// Act
+	oversized := post(atLimit + " ")
+	valid := post(atLimit)
+
+	// Assert: only the valid request can use the one-time link code.
+	if oversized.Code != http.StatusInternalServerError {
+		t.Errorf("over the limit: status %d, want %d", oversized.Code, http.StatusInternalServerError)
+	}
+	if want := "<faultcode>Server.ServiceUnknownError</faultcode>"; !strings.Contains(oversized.Body.String(), want) {
+		t.Errorf("over the limit: want the SOAP fault %s", want)
+	}
+	if valid.Code != http.StatusOK {
+		t.Errorf("at the limit: status %d, want %d", valid.Code, http.StatusOK)
+	}
+}
+
 func TestHandleSOAPGetDeviceAuthToken(t *testing.T) {
 	// Arrange
 	s := &server{tokens: newTestTokenSealer(t, 1)}

@@ -34,6 +34,7 @@ func TestReadRequest(t *testing.T) {
 		wantToken string
 	}{
 		{"compact", soapEnvelope(`<getLastUpdate xmlns="http://www.sonos.com/Services/1.1"/>`), "getLastUpdate", ""},
+		{"trailing whitespace", soapEnvelope(`<getLastUpdate/>`) + " \t\r\n", "getLastUpdate", ""},
 		{"with declaration, header and whitespace", `<?xml version="1.0" encoding="utf-8"?>
 <soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">
   <soap:Header>
@@ -65,6 +66,7 @@ func TestReadRequest(t *testing.T) {
 }
 
 func TestReadRequestRejects(t *testing.T) {
+	valid := soapEnvelope(`<getLastUpdate/>`)
 	tests := []struct {
 		name  string
 		input string
@@ -74,6 +76,9 @@ func TestReadRequestRejects(t *testing.T) {
 		{"envelope without SOAP namespace", `<Envelope><Body><getLastUpdate/></Body></Envelope>`},
 		{"empty body", soapEnvelope("")},
 		{"two requests", soapEnvelope(`<getMetadata><id>root</id></getMetadata><getLastUpdate/>`)},
+		{"two envelopes", valid + valid},
+		{"trailing text", valid + " extra"},
+		{"trailing comment", valid + "<!-- end -->"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

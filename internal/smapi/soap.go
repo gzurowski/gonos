@@ -43,9 +43,18 @@ type Request struct {
 // ReadRequest decodes a SOAP envelope. It returns the single request in the body
 // and the token in the header, which is empty if the header has none.
 func ReadRequest(r io.Reader) (Request, string, error) {
+	// Read the entire body so the server's size limit also covers trailing whitespace.
+	data, err := io.ReadAll(r)
+	if err != nil {
+		return Request{}, "", fmt.Errorf("read SOAP request: %w", err)
+	}
 	var env envelope
-	if err := xml.NewDecoder(r).Decode(&env); err != nil {
+	dec := xml.NewDecoder(bytes.NewReader(data))
+	if err := dec.Decode(&env); err != nil {
 		return Request{}, "", fmt.Errorf("decode SOAP envelope: %w", withoutValue(err))
+	}
+	if len(bytes.Trim(data[dec.InputOffset():], " \t\r\n")) != 0 {
+		return Request{}, "", errors.New("unexpected data after SOAP envelope")
 	}
 	if n := len(env.Body.Requests); n != 1 {
 		return Request{}, "", fmt.Errorf("SOAP body has %d requests, want 1", n)
