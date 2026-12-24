@@ -1,7 +1,9 @@
 package catalog
 
 import (
+	"context"
 	"encoding/xml"
+	"errors"
 	"io"
 	"math"
 	"net/http"
@@ -9,6 +11,8 @@ import (
 	"slices"
 	"strconv"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/gzurowski/gonos/internal/smapi"
 	"github.com/gzurowski/gonos/internal/subsonic"
@@ -200,6 +204,38 @@ func TestGetMetadataAlbumListPages(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestGetMetadataAlbumListTimeout(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		// Two calls exceed the timeout even though each call finishes in time.
+		fake := &subsonictest.AlbumList{Total: 1}
+		srv := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			select {
+			case <-r.Context().Done():
+				return
+			case <-time.After(2 * subsonic.RequestTimeout / 3):
+				fake.ServeHTTP(w, r)
+			}
+		}))
+		// The Subsonic client uses the default transport. Keep this test sequential.
+		previous := http.DefaultTransport
+		http.DefaultTransport = srv.Client().Transport
+		defer func() { http.DefaultTransport = previous }()
+		c := newTestCatalog(t, srv.URL)
+
+		// Act
+		start := time.Now()
+		_, err := c.GetMetadata(t.Context(), "albums:newest", 0, 1)
+
+		// Assert
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("error = %v, want deadline exceeded", err)
+		}
+		if elapsed := time.Since(start); elapsed != subsonic.RequestTimeout {
+			t.Errorf("elapsed = %v, want %v", elapsed, subsonic.RequestTimeout)
+		}
+	})
 }
 
 func TestGetMetadataAlbumListError(t *testing.T) {
