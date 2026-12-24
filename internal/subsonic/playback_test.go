@@ -76,16 +76,12 @@ func TestStream(t *testing.T) {
 	}
 }
 
-// Keep the client's timeouts, but dial the in-memory server so synctest can advance the clock.
+// The in-memory server lets synctest advance the clock.
 func newStreamTestClient(t *testing.T, handler http.HandlerFunc) *Client {
 	t.Helper()
 	srv := httptest.NewTestServer(t, handler)
-	dial := srv.Client().Transport.(*http.Transport).DialContext
-	c := newTestClient(t, srv.URL)
-	transport := c.httpClient.Transport.(*http.Transport)
-	transport.Proxy = nil
-	transport.DialContext = dial
-	return c
+	base := &url.URL{Scheme: "http", Host: "subsonic.test"}
+	return NewClientWithTransport(base, srv.Client().Transport.(*http.Transport))
 }
 
 func TestStreamHeaderTimeout(t *testing.T) {

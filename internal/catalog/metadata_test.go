@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"reflect"
 	"testing"
 	"testing/synctest"
@@ -28,11 +29,9 @@ func newSlowCatalog(t *testing.T, response string) *Catalog {
 			io.WriteString(w, response)
 		}
 	}))
-	// NewClient clones the default transport. Keep this test sequential.
-	previous := http.DefaultTransport
-	http.DefaultTransport = srv.Client().Transport
-	defer func() { http.DefaultTransport = previous }()
-	return newTestCatalog(t, srv.URL)
+	base := &url.URL{Scheme: "http", Host: "subsonic.test"}
+	client := subsonic.NewClientWithTransport(base, srv.Client().Transport.(*http.Transport))
+	return New(client, subsonic.Credentials{}, testArtURI)
 }
 
 func TestGetMetadataTimeout(t *testing.T) {
@@ -61,6 +60,7 @@ func TestGetMetadataTimeout(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.id, func(t *testing.T) {
+			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				c := newSlowCatalog(t, tt.response)
 
