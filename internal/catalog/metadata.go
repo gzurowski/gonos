@@ -4,12 +4,17 @@ import (
 	"context"
 
 	"github.com/gzurowski/gonos/internal/smapi"
+	"github.com/gzurowski/gonos/internal/subsonic"
 )
 
 // GetMetadata returns one page of the collection with the given ID.
 //
 // See: https://docs.sonos.com/docs/getmetadata
 func (c *Catalog) GetMetadata(ctx context.Context, id string, index, count int) (smapi.GetMetadataResponse, error) {
+	// All Subsonic calls for one page share the same deadline.
+	ctx, cancel := context.WithTimeout(ctx, subsonic.RequestTimeout)
+	defer cancel()
+
 	l, err := c.listPage(ctx, id, newPageRequest(index, count))
 	if err != nil {
 		return smapi.GetMetadataResponse{}, err
