@@ -1,27 +1,41 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"log/slog"
 	"net/http"
+	"time"
+
+	"github.com/gzurowski/gonos/internal/catalog"
+	"github.com/gzurowski/gonos/internal/subsonic"
 )
 
 // timePlayedReport is the body of a report that the player sends when a track stops.
+//
+// See: https://docs.sonos.com/docs/add-reporting
 type timePlayedReport struct {
-	Items []struct {
-		// ObjectID is the ID of the item that played, for example "track:42".
-		ObjectID string `json:"objectId"`
-		// Type is "final" for a play that ended.
-		Type                 string `json:"type"`
-		DurationPlayedMillis int64  `json:"durationPlayedMillis"`
-	} `json:"items"`
+	Items []reportItem `json:"items"`
+}
+
+type reportItem struct {
+	// ObjectID is the ID of the item that played, for example "track:42".
+	ObjectID string `json:"objectId"`
+	// Type is "final" for a play that ended.
+	Type string `json:"type"`
+	// DurationPlayedMillis leaves out pauses.
+	DurationPlayedMillis int64 `json:"durationPlayedMillis"`
+	// TimeSincePlaybackMillis is the time from the start of the play to the report, with pauses.
+	TimeSincePlaybackMillis int64 `json:"timeSincePlaybackMillis"`
 }
 
 // handleReport answers POST /report/timePlayed, below the Reporting endpoint of the Sonos portal.
 // The player sends the report with the token in the Authorization header.
 func (s *server) handleReport(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.authorizeHTTP(w, r); !ok {
+	arrived := time.Now()
+	creds, ok := s.authorizeHTTP(w, r)
+	if !ok {
 		return
 	}
 
@@ -31,11 +45,53 @@ func (s *server) handleReport(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, http.StatusText(http.StatusBadRequest), http.StatusBadRequest)
 		return
 	}
-	// The values come from the player, so the log gets them clipped.
+	// WithoutCancel: a play counts even if the player does not wait for the answer.
+	ctx := context.WithoutCancel(r.Context())
 	for _, item := range rep.Items {
-		slog.Debug("report", "type", clip(item.Type), "object_id", clip(item.ObjectID), "played_ms", item.DurationPlayedMillis)
+		// The values come from the player, so the log gets them clipped.
+		slog.Debug("report", "type", clip(item.Type), "object_id", clip(item.ObjectID), "played_ms", item.DurationPlayedMillis, "since_start_ms", item.TimeSincePlaybackMillis)
+		if err := s.reportPlay(ctx, creds, item, arrived); err != nil {
+			slog.Warn("scrobble failed", "err", err)
+		}
 	}
-	// The player gets status 200 with an empty body.
+	// The player gets status 200 with an empty body, even after a failed scrobble:
+	// if it sent the report again, Subsonic could count a play twice.
+}
+
+// reportPlay tells Subsonic about the play in item, if the play ended and counts.
+// arrived is the time when the report arrived.
+func (s *server) reportPlay(ctx context.Context, creds subsonic.Credentials, item reportItem, arrived time.Time) error {
+	if item.Type != "final" {
+		return nil
+	}
+	songID, ok := catalog.ParseTrackID(item.ObjectID)
+	if !ok {
+		return nil
+	}
+
+	song, err := s.subsonic.Song(ctx, creds, songID)
+	if err != nil {
+		return err
+	}
+	length := time.Duration(song.Duration) * time.Second
+	played := time.Duration(item.DurationPlayedMillis) * time.Millisecond
+	if !countsAsPlay(length, played) {
+		return nil
+	}
+	// max: a report without the time since the start still gives a usable start.
+	sinceStart := max(played, time.Duration(item.TimeSincePlaybackMillis)*time.Millisecond)
+	return s.subsonic.Scrobble(ctx, creds, songID, arrived.Add(-sinceStart))
+}
+
+// countsAsPlay applies the rule of Last.fm and ListenBrainz: the track is longer than 30 seconds,
+// and it played for half its length or for 4 minutes, whichever comes first.
+//
+// See: https://www.last.fm/api/scrobbling
+func countsAsPlay(length, played time.Duration) bool {
+	if length <= 30*time.Second {
+		return false
+	}
+	return played >= min(length/2, 4*time.Minute)
 }
 
 func readReport(r io.Reader) (timePlayedReport, error) {
