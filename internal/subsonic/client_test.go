@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 var testCreds = Credentials{User: "bob", Hash: "abc", Salt: "def"}
@@ -21,6 +22,19 @@ func newTestClient(t *testing.T, rawURL string) *Client {
 		t.Fatal(err)
 	}
 	return NewClient(base)
+}
+
+func TestNewClientWithTransport(t *testing.T) {
+	// Arrange
+	transport := &http.Transport{ResponseHeaderTimeout: time.Second}
+
+	// Act
+	NewClientWithTransport(&url.URL{}, transport)
+
+	// Assert: other clients can still use the original timeout.
+	if got := transport.ResponseHeaderTimeout; got != time.Second {
+		t.Errorf("original transport timeout = %v, want %v", got, time.Second)
+	}
 }
 
 func TestPing(t *testing.T) {

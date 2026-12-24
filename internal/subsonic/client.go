@@ -22,7 +22,12 @@ type Client struct {
 
 // NewClient returns a client for the Subsonic server at base.
 func NewClient(base *url.URL) *Client {
-	transport := http.DefaultTransport.(*http.Transport).Clone()
+	return NewClientWithTransport(base, http.DefaultTransport.(*http.Transport))
+}
+
+// NewClientWithTransport clones transport so the client's timeout stays local.
+func NewClientWithTransport(base *url.URL, transport *http.Transport) *Client {
+	transport = transport.Clone()
 	transport.ResponseHeaderTimeout = RequestTimeout
 
 	return &Client{
