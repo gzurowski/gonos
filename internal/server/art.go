@@ -39,9 +39,13 @@ func (s *server) artURI(creds subsonic.Credentials, coverArtID string) string {
 // See: https://docs.sonos.com/docs/add-album-art
 func (s *server) handleArt(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()
+	// A shared cache must not keep a cover: its copy would still answer after a password change.
+	// Without this header, Cloudflare caches URLs that end in .png.
 	h.Set("Cache-Control", "private")
+	// play.sonos.com loads covers in the browser, so from another origin.
 	h.Set("Access-Control-Allow-Origin", "*")
 	h.Set("Cross-Origin-Resource-Policy", "cross-origin")
+	// The image comes from Subsonic unchanged. It can be an SVG with a script, which must not run.
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
 

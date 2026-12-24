@@ -29,7 +29,8 @@ func (c *Client) Stream(ctx context.Context, creds Credentials, songID, byteRang
 		return nil, fmt.Errorf("subsonic stream: %w", err)
 	}
 
-	// Ask the server to send the audio as-is, without any content encoding/compression.
+	// Without this header, Go asks for gzip, unpacks the answer and drops its Content-Length.
+	// The player needs that length to seek.
 	req.Header.Set("Accept-Encoding", "identity")
 	if byteRange != "" {
 		req.Header.Set("Range", byteRange)

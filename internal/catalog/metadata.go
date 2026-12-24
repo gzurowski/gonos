@@ -85,7 +85,6 @@ func (c *Catalog) extendedItem(ctx context.Context, id string) (smapi.ExtendedMe
 	return smapi.ExtendedMetadata{}, smapi.ErrItemNotFound
 }
 
-// extendedArtist returns the item of the artist with the given Subsonic ID.
 func (c *Catalog) extendedArtist(ctx context.Context, artistID string) (smapi.ExtendedMetadata, error) {
 	a, err := c.client.Artist(ctx, c.creds, artistID)
 	if err != nil {
@@ -94,7 +93,6 @@ func (c *Catalog) extendedArtist(ctx context.Context, artistID string) (smapi.Ex
 	return smapi.ExtendedMetadata{Collection: new(c.artistItem(a))}, nil
 }
 
-// extendedAlbum returns the item of the album with the given Subsonic ID.
 func (c *Catalog) extendedAlbum(ctx context.Context, albumID string) (smapi.ExtendedMetadata, error) {
 	a, err := c.client.Album(ctx, c.creds, albumID)
 	if err != nil {

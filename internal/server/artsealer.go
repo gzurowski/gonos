@@ -25,7 +25,6 @@ type artSealer struct {
 	aead cipher.AEAD
 }
 
-// newArtSealer creates an art sealer from the given secret.
 func newArtSealer(secret []byte) (*artSealer, error) {
 	aead, err := newAEAD(secret, artKeyLabel)
 	if err != nil {

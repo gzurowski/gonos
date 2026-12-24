@@ -95,7 +95,6 @@ func writeLinkInvalid(w http.ResponseWriter) {
 	})
 }
 
-// writeLoginPage sends the login page with the given status.
 func writeLoginPage(w http.ResponseWriter, status int, page loginPage) {
 	var buf bytes.Buffer
 	if err := loginTemplate.Execute(&buf, page); err != nil {

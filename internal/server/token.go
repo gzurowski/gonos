@@ -21,7 +21,6 @@ type tokenSealer struct {
 	aead cipher.AEAD
 }
 
-// newTokenSealer creates a token sealer from the given secret.
 func newTokenSealer(secret []byte) (*tokenSealer, error) {
 	aead, err := newAEAD(secret, tokenKeyLabel)
 	if err != nil {

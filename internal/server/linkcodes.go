@@ -8,7 +8,6 @@ import (
 )
 
 const (
-	// linkCodeTTL is how long a link code is valid.
 	linkCodeTTL  = 15 * time.Minute
 	linkCodeSize = 16 // bytes, written as 32 hex characters
 )

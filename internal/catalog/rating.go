@@ -21,7 +21,6 @@ const (
 	ratingStarred    = 101
 )
 
-// rating returns the rating of a song.
 func rating(sg subsonic.Song) int {
 	if sg.Starred != "" {
 		return ratingStarred
