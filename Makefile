@@ -1,10 +1,10 @@
 .PHONY: build run test cover vet image clean
 
 build:
-	go build -o dist/gonos .
+	go build -o dist/gonos ./cmd/gonos
 
 run:
-	go run .
+	go run ./cmd/gonos
 
 test:
 	go test -race -coverprofile=coverage.out ./...
