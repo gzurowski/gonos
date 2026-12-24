@@ -12,32 +12,31 @@ import (
 )
 
 // rootMenu is the list that Sonos shows when the user opens gonos.
-// The part of an ID after "albums:" is a list type of the Subsonic call getAlbumList2.
-//
-// See: https://opensubsonic.github.io/docs/endpoints/getalbumlist2/
 var rootMenu = []smapi.MediaCollection{
 	{ID: "artists", ItemType: smapi.ItemContainer, Title: "Artists"},
-	{ID: albumListPrefix + "alphabeticalByName", ItemType: smapi.ItemAlbumList, Title: "Albums"},
-	{ID: albumListPrefix + "random", ItemType: smapi.ItemAlbumList, Title: "Random"},
-	{ID: albumListPrefix + "starred", ItemType: smapi.ItemAlbumList, Title: "Favourites"},
-	{ID: albumListPrefix + "highest", ItemType: smapi.ItemAlbumList, Title: "Top Rated"},
-	{ID: albumListPrefix + "newest", ItemType: smapi.ItemAlbumList, Title: "Recently Added"},
-	{ID: albumListPrefix + "recent", ItemType: smapi.ItemAlbumList, Title: "Recently Played"},
-	{ID: albumListPrefix + "frequent", ItemType: smapi.ItemAlbumList, Title: "Most Played"},
+	albumListItem("alphabeticalByName", "Albums"),
+	albumListItem(randomAlbumListType, "Random"),
+	albumListItem("starred", "Favourites"),
+	albumListItem("highest", "Top Rated"),
+	albumListItem("newest", "Recently Added"),
+	albumListItem("recent", "Recently Played"),
+	albumListItem("frequent", "Most Played"),
 	{ID: "playlists", ItemType: smapi.ItemContainer, Title: "Playlists"},
 	{ID: "genres", ItemType: smapi.ItemContainer, Title: "Genres"},
 	{ID: "folders", ItemType: smapi.ItemContainer, Title: "Folders"},
 }
 
-// albumListTypes are the list types of getAlbumList2 that gonos reads page by page.
-// An ID with any other type is not found. The list "albums:random" is read in one call.
-var albumListTypes = map[string]bool{
-	"alphabeticalByName": true,
-	"starred":            true,
-	"highest":            true,
-	"newest":             true,
-	"recent":             true,
-	"frequent":           true,
+// The ID carries the list type for Subsonic's getAlbumList2 call.
+//
+// See: https://opensubsonic.github.io/docs/endpoints/getalbumlist2/
+func albumListItem(listType, title string) smapi.MediaCollection {
+	return smapi.MediaCollection{ID: albumListPrefix + listType, ItemType: smapi.ItemAlbumList, Title: title}
+}
+
+func isRootAlbumList(id string) bool {
+	return slices.ContainsFunc(rootMenu, func(item smapi.MediaCollection) bool {
+		return item.ID == id && item.ItemType == smapi.ItemAlbumList
+	})
 }
 
 // Subsonic pages most album lists. The catalog pages the other lists locally.
@@ -60,11 +59,11 @@ func (c *Catalog) listPage(ctx context.Context, id string, p pageRequest) (smapi
 	prefix, value := splitItemID(id)
 	switch prefix {
 	case albumListPrefix:
-		if value == "random" {
-			return c.randomAlbumList(ctx, p)
-		}
-		if !albumListTypes[value] {
+		if !isRootAlbumList(id) {
 			return smapi.MediaList{}, smapi.ErrItemNotFound
+		}
+		if value == randomAlbumListType {
+			return c.randomAlbumList(ctx, p)
 		}
 		return c.albumListPage(ctx, subsonic.AlbumList{Type: value}, p)
 	case genrePrefix:

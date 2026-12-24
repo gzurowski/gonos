@@ -1,6 +1,8 @@
 package catalog
 
 import (
+	"slices"
+
 	"github.com/gzurowski/gonos/internal/smapi"
 	"github.com/gzurowski/gonos/internal/subsonic"
 )
@@ -27,7 +29,7 @@ func window[T any](items []T, p pageRequest) []T {
 }
 
 func (p pageRequest) menu(items []smapi.MediaCollection) smapi.MediaList {
-	entries := window(items, p)
+	entries := slices.Clone(window(items, p))
 	return smapi.MediaList{Index: p.index, Count: len(entries), Total: len(items), Collections: entries}
 }
 

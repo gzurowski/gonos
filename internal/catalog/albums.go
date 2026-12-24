@@ -11,6 +11,8 @@ import (
 // It limits the search for the end of a list to 20 calls.
 const maxAlbumListSize = 1_000_000
 
+const randomAlbumListType = "random"
+
 func (c *Catalog) artistAlbumList(ctx context.Context, artistID string, p pageRequest) (smapi.MediaList, error) {
 	albums, err := c.client.ArtistAlbums(ctx, c.creds, artistID)
 	if err != nil {
@@ -21,7 +23,7 @@ func (c *Catalog) artistAlbumList(ctx context.Context, artistID string, p pageRe
 
 // Each call to Subsonic returns other albums, so the result of one call is the whole list.
 func (c *Catalog) randomAlbumList(ctx context.Context, p pageRequest) (smapi.MediaList, error) {
-	albums, err := c.client.Albums(ctx, c.creds, subsonic.AlbumList{Type: "random"}, 0, maxPageSize)
+	albums, err := c.client.Albums(ctx, c.creds, subsonic.AlbumList{Type: randomAlbumListType}, 0, maxPageSize)
 	if err != nil {
 		return smapi.MediaList{}, err
 	}
