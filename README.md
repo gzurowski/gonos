@@ -1,4 +1,4 @@
-# GONOS
+# Gonos
 
 Gonos connects Sonos to a Subsonic-compatible music server such as
 [Gonic](https://github.com/sentriz/gonic) or [Navidrome](https://www.navidrome.org/).
