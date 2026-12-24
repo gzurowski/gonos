@@ -20,7 +20,7 @@ var streamStatuses = []int{
 // Stream opens the audio stream of the song with the given ID.
 // byteRange is the value of a Range header, or empty for the whole song.
 // The caller must close the body of the response.
-// The call has no time limit, because a song plays longer than RequestTimeout.
+// After the headers arrive, only the caller's context limits playback.
 //
 // See: https://opensubsonic.github.io/docs/endpoints/stream/
 func (c *Client) Stream(ctx context.Context, creds Credentials, songID, byteRange string) (*http.Response, error) {

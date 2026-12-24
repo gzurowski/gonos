@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-// RequestTimeout limits API calls except audio streams.
+// RequestTimeout limits API calls. For streams it limits only the wait for response headers.
 const RequestTimeout = 30 * time.Second
 
 // Client calls the Subsonic API of one server.
@@ -22,9 +22,13 @@ type Client struct {
 
 // NewClient returns a client for the Subsonic server at base.
 func NewClient(base *url.URL) *Client {
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.ResponseHeaderTimeout = RequestTimeout
+
 	return &Client{
 		base: base,
 		httpClient: &http.Client{
+			Transport: transport,
 			CheckRedirect: func(*http.Request, []*http.Request) error {
 				// Do not follow redirects: the URL contains credentials.
 				return http.ErrUseLastResponse
