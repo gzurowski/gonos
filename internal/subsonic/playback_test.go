@@ -1,6 +1,7 @@
 package subsonic
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net/http"
@@ -9,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -72,6 +74,75 @@ func TestStream(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Keep the client's timeouts, but dial the in-memory server so synctest can advance the clock.
+func newStreamTestClient(t *testing.T, handler http.HandlerFunc) *Client {
+	t.Helper()
+	srv := httptest.NewTestServer(t, handler)
+	dial := srv.Client().Transport.(*http.Transport).DialContext
+	c := newTestClient(t, srv.URL)
+	transport := c.httpClient.Transport.(*http.Transport)
+	transport.Proxy = nil
+	transport.DialContext = dial
+	return c
+}
+
+func TestStreamHeaderTimeout(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		// Arrange
+		c := newStreamTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+			select {
+			case <-r.Context().Done():
+			case <-time.After(2 * RequestTimeout):
+				w.WriteHeader(http.StatusOK)
+			}
+		})
+
+		// Act
+		start := time.Now()
+		resp, err := c.Stream(t.Context(), testCreds, "tr-7", "")
+
+		// Assert
+		if err == nil {
+			resp.Body.Close()
+			t.Fatal("no error, want a timeout waiting for headers")
+		}
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("error = %v, want deadline exceeded", err)
+		}
+		if elapsed := time.Since(start); elapsed != RequestTimeout {
+			t.Errorf("elapsed = %v, want %v", elapsed, RequestTimeout)
+		}
+	})
+}
+
+func TestStreamPlaysPastTimeout(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		// Arrange
+		c := newStreamTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "audio/flac")
+			w.(http.Flusher).Flush()
+			time.Sleep(2 * RequestTimeout)
+			io.WriteString(w, "audio")
+		})
+
+		// Act
+		resp, err := c.Stream(t.Context(), testCreds, "tr-7", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		body, err := io.ReadAll(resp.Body)
+
+		// Assert
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(body) != "audio" {
+			t.Errorf("body = %q, want audio", body)
+		}
+	})
 }
 
 func TestStreamRejectsStatus(t *testing.T) {
