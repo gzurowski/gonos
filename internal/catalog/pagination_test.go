@@ -62,6 +62,20 @@ func TestMenuPage(t *testing.T) {
 	}
 }
 
+func TestMenuPageKeepsOriginalIDs(t *testing.T) {
+	// Arrange
+	items := []smapi.MediaCollection{{ID: "albums:newest"}}
+	page := newPageRequest(0, 1).menu(items)
+
+	// Act
+	page.Collections[0].ID = "albums:other"
+
+	// Assert
+	if got := items[0].ID; got != "albums:newest" {
+		t.Errorf("menu ID = %q, want %q", got, "albums:newest")
+	}
+}
+
 func TestPageTracksBeforeContainers(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id := r.URL.Query().Get("id")
