@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"context"
 	"encoding/xml"
 	"errors"
 	"io"
@@ -8,10 +9,79 @@ import (
 	"net/http/httptest"
 	"reflect"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/gzurowski/gonos/internal/smapi"
 	"github.com/gzurowski/gonos/internal/subsonic"
+	"github.com/gzurowski/gonos/internal/subsonic/subsonictest"
 )
+
+// Two calls exceed the page timeout even though each call finishes in time.
+func newSlowCatalog(t *testing.T, response string) *Catalog {
+	t.Helper()
+	srv := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-r.Context().Done():
+			return
+		case <-time.After(2 * subsonic.RequestTimeout / 3):
+			io.WriteString(w, response)
+		}
+	}))
+	// NewClient clones the default transport. Keep this test sequential.
+	previous := http.DefaultTransport
+	http.DefaultTransport = srv.Client().Transport
+	defer func() { http.DefaultTransport = previous }()
+	return newTestCatalog(t, srv.URL)
+}
+
+func TestGetMetadataTimeout(t *testing.T) {
+	tests := []struct {
+		id       string
+		response string
+		wantErr  error
+		want     []smapi.MediaCollection
+	}{
+		{
+			id:       "albums:newest",
+			response: subsonictest.AlbumListJSON(0, 1),
+			wantErr:  context.DeadlineExceeded,
+		},
+		{
+			id:       "folders",
+			response: `{"subsonic-response":{"status":"ok","musicFolders":{"musicFolder":[{"id":1,"name":"Music"}]}}}`,
+			wantErr:  context.DeadlineExceeded,
+		},
+		{
+			// A child lookup is optional. The directory stays a container.
+			id:       "directory:parent",
+			response: `{"subsonic-response":{"status":"ok","directory":{"id":"parent","child":[{"id":"child","isDir":true,"title":"Music"}]}}}`,
+			want:     []smapi.MediaCollection{{ID: "directory:child", ItemType: smapi.ItemContainer, Title: "Music"}},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.id, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				c := newSlowCatalog(t, tt.response)
+
+				// Act
+				start := time.Now()
+				resp, err := c.GetMetadata(t.Context(), tt.id, 0, 1)
+
+				// Assert
+				if elapsed := time.Since(start); elapsed != subsonic.RequestTimeout {
+					t.Errorf("elapsed = %v, want %v", elapsed, subsonic.RequestTimeout)
+				}
+				if !errors.Is(err, tt.wantErr) {
+					t.Fatalf("error = %v, want %v", err, tt.wantErr)
+				}
+				if got := resp.Result.Collections; !reflect.DeepEqual(got, tt.want) {
+					t.Errorf("collections = %+v, want %+v", got, tt.want)
+				}
+			})
+		})
+	}
+}
 
 func TestGetMetadataSubsonicError(t *testing.T) {
 	// Arrange: the password changed after the login

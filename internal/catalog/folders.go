@@ -52,13 +52,10 @@ func (c *Catalog) directoryListPage(ctx context.Context, directoryID string, p p
 	list.Collections = mapItems(dirs, c.directoryItem)
 	list.Count += len(dirs)
 
-	// Each directory needs a separate call to check for tracks. All calls share one timeout.
-	ctx, cancel := context.WithTimeout(ctx, subsonic.RequestTimeout)
-	defer cancel()
 	for i, dir := range dirs {
 		child, err := c.client.DirectoryContent(ctx, c.creds, dir.ID)
 		if err != nil {
-			// After the time limit, every further call fails at once, so stop and send the rest as containers.
+			// Keep the remaining directories as containers so the player can still open the page.
 			slog.Warn("directory kind check failed", "err", err)
 			break
 		}
