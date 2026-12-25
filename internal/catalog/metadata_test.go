@@ -426,6 +426,23 @@ func TestGetExtendedMetadata(t *testing.T) {
 	}
 }
 
+func TestGetExtendedMetadataRootMenu(t *testing.T) {
+	for _, entry := range rootMenu {
+		t.Run(entry.ID, func(t *testing.T) {
+			// Act: the catalog has no client, so a Subsonic call would panic
+			resp, err := new(Catalog).GetExtendedMetadata(t.Context(), entry.ID)
+
+			// Assert
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := resp.Result.Collection; got == nil || *got != entry {
+				t.Errorf("collection = %+v, want %+v", got, entry)
+			}
+		})
+	}
+}
+
 func TestGetExtendedMetadataNotFound(t *testing.T) {
 	// Arrange: the error code of Gonic for an item that is not in the library
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -457,8 +474,8 @@ func TestGetExtendedMetadataRejects(t *testing.T) {
 		{"directory without an ID", "directory:"},
 		{"track without an ID", "track:"},
 		{"prefix in another case", "Album:al-1"},
-		{"menu entry", "artists"},
-		{"album list", "albums:newest"},
+		{"root menu itself", "root"},
+		{"unknown album list", "albums:byYear"},
 		{"playlist", "playlist:pl-1"},
 	}
 	for _, tt := range tests {
