@@ -31,10 +31,13 @@ func albumListItem(listType, title string) smapi.MediaCollection {
 	return smapi.MediaCollection{ID: albumListPrefix + listType, ItemType: smapi.ItemAlbumList, Title: title}
 }
 
-func isRootAlbumList(id string) bool {
-	return slices.ContainsFunc(rootMenu, func(item smapi.MediaCollection) bool {
-		return item.ID == id && item.ItemType == smapi.ItemAlbumList
-	})
+// rootMenuEntry returns a copy of the root menu entry with the given ID.
+func rootMenuEntry(id string) (smapi.MediaCollection, bool) {
+	i := slices.IndexFunc(rootMenu, func(entry smapi.MediaCollection) bool { return entry.ID == id })
+	if i < 0 {
+		return smapi.MediaCollection{}, false
+	}
+	return rootMenu[i], true
 }
 
 // Subsonic pages most album lists. The catalog pages the other lists locally.
@@ -57,7 +60,7 @@ func (c *Catalog) listPage(ctx context.Context, id string, p pageRequest) (smapi
 	prefix, value := splitItemID(id)
 	switch prefix {
 	case albumListPrefix:
-		if !isRootAlbumList(id) {
+		if _, ok := rootMenuEntry(id); !ok {
 			return smapi.MediaList{}, smapi.ErrItemNotFound
 		}
 		if value == randomAlbumListType {

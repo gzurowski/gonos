@@ -67,6 +67,10 @@ func (c *Catalog) GetExtendedMetadata(ctx context.Context, id string) (smapi.Get
 }
 
 func (c *Catalog) extendedItem(ctx context.Context, id string) (smapi.ExtendedMetadata, error) {
+	if entry, ok := rootMenuEntry(id); ok {
+		return smapi.ExtendedMetadata{Collection: &entry}, nil
+	}
+
 	prefix, value := splitItemID(id)
 	switch prefix {
 	case artistPrefix:
