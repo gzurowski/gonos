@@ -22,10 +22,14 @@ type timePlayedReport struct {
 	Items []reportItem `json:"items"`
 }
 
+// reportItem describes one play, in version 2.1 of the report.
+//
+// See: https://docs.sonos.com/reference/v21-item-attributes
 type reportItem struct {
-	// ObjectID is the ID of the item that played, for example "track:42". Players can leave it out.
+	// ObjectID is the ID of the item that played, for example "track:42".
+	// The docs promise it for every SMAPI item, but players can leave it out.
 	ObjectID string `json:"objectId"`
-	// MediaURL holds the same ID in another form, for example "x-sonos-http:track%3a42.mp3?sid=253".
+	// MediaURL is the internal Sonos URI of the item, for example "x-sonos-http:track%3a42.mp3?sid=253".
 	MediaURL string `json:"mediaUrl"`
 	// Type is "final" for a play that ended.
 	Type string `json:"type"`
@@ -94,6 +98,9 @@ func (s *server) reportPlay(ctx context.Context, creds subsonic.Credentials, ite
 }
 
 // songID returns the Subsonic ID of the track that played.
+// The docs show the ID in MediaURL only in examples, so ObjectID comes first.
+//
+// See: https://docs.sonos.com/reference/v21-item-attributes
 func (i reportItem) songID() (string, bool) {
 	if i.ObjectID != "" {
 		return catalog.ParseTrackID(i.ObjectID)
@@ -107,7 +114,7 @@ func (i reportItem) songID() (string, bool) {
 	if err != nil {
 		return "", false
 	}
-	// The player adds a file extension to the ID.
+	// The player can add a file extension to the ID.
 	return catalog.ParseTrackID(strings.TrimSuffix(id, path.Ext(id)))
 }
 
