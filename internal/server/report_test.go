@@ -93,6 +93,9 @@ func TestReportPlay(t *testing.T) {
 		{"no time since the start", reportItem{ObjectID: "track:42", Type: "final", DurationPlayedMillis: 45000}, "955000"},
 		{"less than half of the track", reportItem{ObjectID: "track:42", Type: "final", DurationPlayedMillis: 44999, TimeSincePlaybackMillis: 645000}, ""},
 		{"play that goes on", reportItem{ObjectID: "track:42", Type: "update", DurationPlayedMillis: 45000}, ""},
+		{"media URL", reportItem{MediaURL: "x-sonos-http:track%3a42.mp3?sid=253&flags=32800&sn=46", Type: "final", DurationPlayedMillis: 45000}, "955000"},
+		{"media URL without an extension", reportItem{MediaURL: "x-sonosapi-hls-static:track%3a42?sid=253", Type: "final", DurationPlayedMillis: 45000}, "955000"},
+		{"media URL without a track", reportItem{MediaURL: "x-sonos-http:album%3a42.mp3?sid=253", Type: "final", DurationPlayedMillis: 45000}, ""},
 		{"not a track", reportItem{ObjectID: "album:42", Type: "final", DurationPlayedMillis: 45000}, ""},
 	}
 	for _, tt := range tests {
@@ -130,7 +133,7 @@ func TestHandleReportContinuesAfterFailure(t *testing.T) {
 	// Arrange: Subsonic does not know the first song
 	const report = `{"items":[
 		{"objectId":"track:missing","type":"final","durationPlayedMillis":45000},
-		{"objectId":"track:42","type":"final","durationPlayedMillis":45000}]}`
+		{"mediaUrl":"x-sonos-http:track%3a42.mp3?sid=253","type":"final","durationPlayedMillis":45000}]}`
 	var scrobbles []url.Values
 	srv := newScrobbleServer(t, &scrobbles)
 	s := &server{subsonic: newTestSubsonicClient(t, srv.URL), tokens: newTestTokenSealer(t, 1)}

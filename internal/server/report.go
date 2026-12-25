@@ -6,6 +6,9 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
+	"path"
+	"strings"
 	"time"
 
 	"github.com/gzurowski/gonos/internal/catalog"
@@ -19,9 +22,15 @@ type timePlayedReport struct {
 	Items []reportItem `json:"items"`
 }
 
+// reportItem describes one play, in version 2.1 of the report.
+//
+// See: https://docs.sonos.com/reference/v21-item-attributes
 type reportItem struct {
 	// ObjectID is the ID of the item that played, for example "track:42".
+	// The docs promise it for every SMAPI item, but players can leave it out.
 	ObjectID string `json:"objectId"`
+	// MediaURL is the internal Sonos URI of the item, for example "x-sonos-http:track%3a42.mp3?sid=253".
+	MediaURL string `json:"mediaUrl"`
 	// Type is "final" for a play that ended.
 	Type string `json:"type"`
 	// DurationPlayedMillis leaves out pauses.
@@ -49,7 +58,12 @@ func (s *server) handleReport(w http.ResponseWriter, r *http.Request) {
 	ctx := context.WithoutCancel(r.Context())
 	for _, item := range rep.Items {
 		// The values come from the player, so the log gets them clipped.
-		slog.Debug("report", "type", clip(item.Type), "object_id", clip(item.ObjectID), "played_ms", item.DurationPlayedMillis, "since_start_ms", item.TimeSincePlaybackMillis)
+		slog.Debug("report",
+			"type", clip(item.Type),
+			"object_id", clip(item.ObjectID),
+			"media_url", clip(item.MediaURL),
+			"played_ms", item.DurationPlayedMillis,
+			"since_start_ms", item.TimeSincePlaybackMillis)
 		if err := s.reportPlay(ctx, creds, item, arrived); err != nil {
 			slog.Warn("scrobble failed", "err", err)
 		}
@@ -64,7 +78,7 @@ func (s *server) reportPlay(ctx context.Context, creds subsonic.Credentials, ite
 	if item.Type != "final" {
 		return nil
 	}
-	songID, ok := catalog.ParseTrackID(item.ObjectID)
+	songID, ok := item.songID()
 	if !ok {
 		return nil
 	}
@@ -81,6 +95,27 @@ func (s *server) reportPlay(ctx context.Context, creds subsonic.Credentials, ite
 	// max: a report without the time since the start still gives a usable start.
 	sinceStart := max(played, time.Duration(item.TimeSincePlaybackMillis)*time.Millisecond)
 	return s.subsonic.Scrobble(ctx, creds, songID, arrived.Add(-sinceStart))
+}
+
+// songID returns the Subsonic ID of the track that played.
+// The docs show the ID in MediaURL only in examples, so ObjectID comes first.
+//
+// See: https://docs.sonos.com/reference/v21-item-attributes
+func (i reportItem) songID() (string, bool) {
+	if i.ObjectID != "" {
+		return catalog.ParseTrackID(i.ObjectID)
+	}
+	u, err := url.Parse(i.MediaURL)
+	if err != nil {
+		return "", false
+	}
+	// The part after the scheme has no slashes, so url.Parse puts it in Opaque, still escaped.
+	id, err := url.PathUnescape(u.Opaque)
+	if err != nil {
+		return "", false
+	}
+	// The player can add a file extension to the ID.
+	return catalog.ParseTrackID(strings.TrimSuffix(id, path.Ext(id)))
 }
 
 // countsAsPlay applies the rule of Last.fm and ListenBrainz: the track is longer than 30 seconds,
