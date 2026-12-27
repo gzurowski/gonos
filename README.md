@@ -1,5 +1,8 @@
 # Gonos
 
+[![Docker Hub](https://img.shields.io/docker/v/gzurowski/gonos?sort=semver&label=Docker%20Hub)](https://hub.docker.com/r/gzurowski/gonos)
+[![Docker Pulls](https://img.shields.io/docker/pulls/gzurowski/gonos?label=Docker%20Pulls)](https://hub.docker.com/r/gzurowski/gonos)
+
 Gonos connects Sonos to a Subsonic-compatible music server such as
 [Gonic](https://github.com/sentriz/gonic) or [Navidrome](https://www.navidrome.org/).
 Available as a lightweight Docker image.
