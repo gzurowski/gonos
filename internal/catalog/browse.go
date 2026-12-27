@@ -11,7 +11,7 @@ import (
 
 // rootMenu is the list that Sonos shows when the user opens gonos.
 var rootMenu = []smapi.MediaCollection{
-	{ID: "artists", ItemType: smapi.ItemContainer, Title: "Artists"},
+	{ID: "artists", ItemType: smapi.ItemContainer, Title: "Artists", CanScroll: true},
 	albumListItem("alphabeticalByName", "Albums"),
 	albumListItem(randomAlbumListType, "Random"),
 	albumListItem("starred", "Favourites"),

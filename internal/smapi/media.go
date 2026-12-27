@@ -34,6 +34,10 @@ type MediaCollection struct {
 	Title    string   `xml:"title"`
 	Artist   string   `xml:"artist,omitempty"`
 	ArtistID string   `xml:"artistId,omitempty"`
+	// If CanScroll is true, Sonos can request the position of each letter in the collection.
+	//
+	// See: https://docs.sonos.com/docs/getscrollindices
+	CanScroll bool `xml:"canScroll,omitempty"`
 	// If CanPlay is true, Sonos can request all tracks in the collection for playback.
 	CanPlay bool `xml:"canPlay,omitempty"`
 	// See: https://docs.sonos.com/docs/add-album-art
