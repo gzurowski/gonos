@@ -80,9 +80,9 @@ jobs:
         run: |
           docker buildx build \
             --platform "$PLATFORMS" \
-            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
-            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
             --label "org.opencontainers.image.licenses=GPL-3.0-only" \
-            --tag "ghcr.io/$GITHUB_REPOSITORY:main" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
             --tag "docker.io/$GITHUB_REPOSITORY:main" \
+            --tag "ghcr.io/$GITHUB_REPOSITORY:main" \
             --push .
