@@ -39,6 +39,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   image:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout sources
@@ -52,7 +53,7 @@ jobs:
 
   publish:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [test, image]
+    needs: test
     runs-on: ubuntu-latest
     permissions:
       contents: read
