@@ -17,7 +17,14 @@ Your music server can stay on your private network.
 The Docker image contains only the Gonos binary and a bundle of trusted root certificates.
 Omitting the shell and system utilities keeps the image lightweight and reduces its attack surface.
 The image is tiny with less than 5 MB compressed (11 MB uncompressed).
-Gonos runs as a non-root user by default.
+It runs as a non-root user by default.
+
+The image is available from two registries:
+
+| Registry | Image |
+| --- | --- |
+| Docker Hub | [`gzurowski/gonos`](https://hub.docker.com/r/gzurowski/gonos) |
+| GitHub Container Registry | [`ghcr.io/gzurowski/gonos`](https://github.com/gzurowski/gonos/pkgs/container/gonos) |
 
 ## Configuration
 
