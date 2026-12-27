@@ -3,6 +3,7 @@ name: CI
 on:
   push:
     branches: [main]
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
   pull_request:
 
 permissions:
@@ -52,7 +53,7 @@ jobs:
         run: docker buildx build --platform "$PLATFORMS" .
 
   publish:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'push'
     needs: test
     runs-on: ubuntu-latest
     permissions:
@@ -77,13 +78,22 @@ jobs:
       - name: Create builder
         run: docker buildx create --use --driver-opt "image=$BUILDKIT_IMAGE"
 
+      - name: Generate image tags and labels
+        id: meta
+        uses: docker/metadata-action@v6.2.0
+        with:
+          images: |
+            docker.io/${{ github.repository }}
+            ghcr.io/${{ github.repository }}
+          tags: |
+            type=ref,event=branch
+            type=semver,pattern={{version}}
+
       - name: Build and push image
-        run: |
-          docker buildx build \
-            --platform "$PLATFORMS" \
-            --label "org.opencontainers.image.licenses=GPL-3.0-only" \
-            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
-            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
-            --tag "docker.io/$GITHUB_REPOSITORY:main" \
-            --tag "ghcr.io/$GITHUB_REPOSITORY:main" \
-            --push .
+        uses: docker/build-push-action@v7.4.0
+        with:
+          context: .
+          platforms: ${{ env.PLATFORMS }}
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
