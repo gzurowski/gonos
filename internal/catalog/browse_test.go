@@ -95,7 +95,7 @@ func TestGetMetadataRoot(t *testing.T) {
 	}
 	want := `<getMetadataResponse xmlns="http://www.sonos.com/Services/1.1"><getMetadataResult>` +
 		`<index>0</index><count>2</count><total>` + strconv.Itoa(len(rootMenu)) + `</total>` +
-		`<mediaCollection><id>artists</id><itemType>container</itemType><title>Artists</title><canScroll>true</canScroll></mediaCollection>` +
+		`<mediaCollection><id>artists</id><itemType>container</itemType><title>Artists</title></mediaCollection>` +
 		`<mediaCollection><id>albums:alphabeticalByName</id><itemType>albumList</itemType><title>Albums</title></mediaCollection>` +
 		`</getMetadataResult></getMetadataResponse>`
 	if string(got) != want {
