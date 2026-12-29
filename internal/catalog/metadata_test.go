@@ -52,6 +52,12 @@ func TestGetMetadataTimeout(t *testing.T) {
 			wantErr:  context.DeadlineExceeded,
 		},
 		{
+			// A full page is followed by the call for the next page.
+			id:       "years",
+			response: subsonictest.AlbumListJSON(0, 500),
+			wantErr:  context.DeadlineExceeded,
+		},
+		{
 			// A child lookup is optional. The directory stays a container.
 			id:       "directory:parent",
 			response: `{"subsonic-response":{"status":"ok","directory":{"id":"parent","child":[{"id":"child","isDir":true,"title":"Music"}]}}}`,

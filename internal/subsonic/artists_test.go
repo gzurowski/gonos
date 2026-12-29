@@ -149,7 +149,7 @@ func TestArtistAlbums(t *testing.T) {
 		t.Errorf("u = %q, want only %q", query["u"], "bob")
 	}
 	want := []Album{
-		{ID: "al-2", Name: "Second Album", Artist: "CARNÚN", ArtistID: "16", CoverArt: "al-2"},
+		{ID: "al-2", Name: "Second Album", Artist: "CARNÚN", ArtistID: "16", CoverArt: "al-2", Year: 2012},
 		{ID: "al-1", Name: "First Album"},
 	}
 	if !slices.Equal(albums, want) {

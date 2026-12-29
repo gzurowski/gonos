@@ -21,6 +21,7 @@ var rootMenu = []smapi.MediaCollection{
 	albumListItem("frequent", "Most Played"),
 	{ID: "playlists", ItemType: smapi.ItemContainer, Title: "Playlists"},
 	{ID: "genres", ItemType: smapi.ItemContainer, Title: "Genres"},
+	{ID: "years", ItemType: smapi.ItemContainer, Title: "Years"},
 	{ID: "folders", ItemType: smapi.ItemContainer, Title: "Folders"},
 }
 
@@ -53,6 +54,8 @@ func (c *Catalog) listPage(ctx context.Context, id string, p pageRequest) (smapi
 		return c.playlistList(ctx, p)
 	case "genres":
 		return c.genreList(ctx, p)
+	case "years":
+		return c.yearList(ctx, p)
 	case "folders":
 		return c.musicFolderList(ctx, p)
 	}
@@ -69,6 +72,8 @@ func (c *Catalog) listPage(ctx context.Context, id string, p pageRequest) (smapi
 		return c.albumListPage(ctx, subsonic.AlbumList{Type: value}, p)
 	case genrePrefix:
 		return c.genreAlbumList(ctx, value, p)
+	case yearPrefix:
+		return c.yearAlbumList(ctx, value, p)
 	case directoryPrefix:
 		return c.directoryListPage(ctx, value, p)
 	case artistPrefix:
