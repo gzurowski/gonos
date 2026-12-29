@@ -148,6 +148,43 @@ func TestAlbums(t *testing.T) {
 	}
 }
 
+func TestAlbumsYearRange(t *testing.T) {
+	tests := []struct {
+		name     string
+		list     AlbumList
+		wantFrom []string // values of fromYear in the call
+		wantTo   []string // values of toYear in the call
+	}{
+		{"range", AlbumList{Type: "byYear", FromYear: 1990, ToYear: 1999}, []string{"1990"}, []string{"1999"}},
+		{"year zero", AlbumList{Type: "byYear"}, []string{"0"}, []string{"0"}},
+		{"other list type", AlbumList{Type: "newest", FromYear: 1990, ToYear: 1999}, nil, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			fake := &subsonictest.AlbumList{Total: 3}
+			srv := httptest.NewServer(fake)
+			defer srv.Close()
+			c := newTestClient(t, srv.URL)
+
+			// Act
+			_, err := c.Albums(t.Context(), testCreds, tt.list, 0, 100)
+
+			// Assert
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(fake.Calls) != 1 {
+				t.Fatalf("%d calls, want 1", len(fake.Calls))
+			}
+			query := fake.Calls[0]
+			if from, to := query["fromYear"], query["toYear"]; !slices.Equal(from, tt.wantFrom) || !slices.Equal(to, tt.wantTo) {
+				t.Errorf("fromYear, toYear = %q, %q, want %q, %q", from, to, tt.wantFrom, tt.wantTo)
+			}
+		})
+	}
+}
+
 func TestAlbumsLongPage(t *testing.T) {
 	// Arrange: a server that sends more albums than it is asked for
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

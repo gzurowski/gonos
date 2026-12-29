@@ -48,8 +48,10 @@ func (c *Client) AlbumSongs(ctx context.Context, creds Credentials, albumID stri
 
 // AlbumList selects one album list of getAlbumList2.
 type AlbumList struct {
-	Type  string // such as "newest"
-	Genre string // only for the list type "byGenre"
+	Type     string // such as "newest"
+	Genre    string // only for the list type "byGenre"
+	FromYear int    // only for the list type "byYear": the first year
+	ToYear   int    // only for the list type "byYear": the last year
 }
 
 // Albums returns one page of the given album list:
@@ -68,6 +70,11 @@ func (c *Client) Albums(ctx context.Context, creds Credentials, list AlbumList, 
 	}
 	if list.Genre != "" {
 		params.Set("genre", list.Genre)
+	}
+	// No zero check: Gonic keeps an album without a year tag under the year 0.
+	if list.Type == "byYear" {
+		params.Set("fromYear", strconv.Itoa(list.FromYear))
+		params.Set("toYear", strconv.Itoa(list.ToYear))
 	}
 	resp, err := c.get(ctx, creds, "getAlbumList2", params)
 	if err != nil {
