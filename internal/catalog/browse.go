@@ -53,6 +53,8 @@ func (c *Catalog) listPage(ctx context.Context, id string, p pageRequest) (smapi
 		return c.playlistList(ctx, p)
 	case "genres":
 		return c.genreList(ctx, p)
+	case "years":
+		return c.yearList(ctx, p)
 	case "folders":
 		return c.musicFolderList(ctx, p)
 	}

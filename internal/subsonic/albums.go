@@ -18,6 +18,8 @@ type Album struct {
 	ArtistID string `json:"artistId"`
 	// CoverArt is the ID of the cover image.
 	CoverArt string `json:"coverArt"`
+	// Year is 0 when the server knows no year of the album.
+	Year int `json:"year"`
 }
 
 // Album returns the album with the given ID.
