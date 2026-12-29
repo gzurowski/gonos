@@ -16,6 +16,7 @@ const (
 	musicFolderPrefix = "musicFolder:"
 	playlistPrefix    = "playlist:"
 	trackPrefix       = "track:"
+	yearPrefix        = "year:"
 )
 
 // splitItemID keeps the first colon in the prefix. The value can contain more colons.

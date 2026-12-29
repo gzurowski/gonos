@@ -69,6 +69,8 @@ func (c *Catalog) listPage(ctx context.Context, id string, p pageRequest) (smapi
 		return c.albumListPage(ctx, subsonic.AlbumList{Type: value}, p)
 	case genrePrefix:
 		return c.genreAlbumList(ctx, value, p)
+	case yearPrefix:
+		return c.yearAlbumList(ctx, value, p)
 	case directoryPrefix:
 		return c.directoryListPage(ctx, value, p)
 	case artistPrefix:
