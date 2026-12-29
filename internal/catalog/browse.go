@@ -21,6 +21,7 @@ var rootMenu = []smapi.MediaCollection{
 	albumListItem("frequent", "Most Played"),
 	{ID: "playlists", ItemType: smapi.ItemContainer, Title: "Playlists"},
 	{ID: "genres", ItemType: smapi.ItemContainer, Title: "Genres"},
+	{ID: "years", ItemType: smapi.ItemContainer, Title: "Years"},
 	{ID: "folders", ItemType: smapi.ItemContainer, Title: "Folders"},
 }
 
