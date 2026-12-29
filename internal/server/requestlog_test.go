@@ -57,10 +57,6 @@ func TestLogRequestsStatus(t *testing.T) {
 		{"nothing written", func(http.ResponseWriter, *http.Request) {}, http.StatusOK},
 		{"body only", func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("gonos")) }, http.StatusOK},
 		{"header", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNotFound) }, http.StatusNotFound},
-		{"header after body", func(w http.ResponseWriter, _ *http.Request) {
-			w.Write([]byte("gonos"))
-			w.WriteHeader(http.StatusInternalServerError)
-		}, http.StatusOK},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

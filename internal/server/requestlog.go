@@ -85,7 +85,7 @@ func clip(s string) string {
 // statusWriter remembers the status code that a handler sends.
 type statusWriter struct {
 	http.ResponseWriter
-	status int // 0 until the header is sent
+	status int // 0 if the handler sets none, which means 200
 }
 
 func (w *statusWriter) WriteHeader(code int) {
@@ -94,12 +94,4 @@ func (w *statusWriter) WriteHeader(code int) {
 		w.status = code
 	}
 	w.ResponseWriter.WriteHeader(code)
-}
-
-// Write sends status 200 first, unless the handler has sent a status.
-func (w *statusWriter) Write(b []byte) (int, error) {
-	if w.status == 0 {
-		w.status = http.StatusOK
-	}
-	return w.ResponseWriter.Write(b)
 }
