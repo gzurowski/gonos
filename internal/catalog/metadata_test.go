@@ -114,10 +114,10 @@ func TestGetMetadataRecursiveDirectory(t *testing.T) {
 	var gotID string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotID = r.URL.Query().Get("id")
-		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","directory":{"id":"al-3","name":"CARNÚN","child":[`+
-			`{"id":"al-4","title":"First Album","isDir":true},`+
-			`{"id":"tr-8","title":"First Song","isDir":false},`+
-			`{"id":"tr-9","title":"Second Song","isDir":false,"album":"CARNÚN","albumId":"al-3","artist":"CARNÚN","artistId":"ar-1",`+
+		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","directory":{"id":"al-3","name":"The Clash","child":[`+
+			`{"id":"al-4","title":"Give 'Em Enough Rope","isDir":true},`+
+			`{"id":"tr-8","title":"Janie Jones","isDir":false},`+
+			`{"id":"tr-9","title":"Remote Control","isDir":false,"album":"The Clash","albumId":"al-3","artist":"The Clash","artistId":"ar-1",`+
 			`"track":2,"duration":215,"contentType":"audio/flac"}]}}}`)
 	}))
 	defer srv.Close()
@@ -139,8 +139,8 @@ func TestGetMetadataRecursiveDirectory(t *testing.T) {
 	}
 	want := `<getMetadataResponse xmlns="http://www.sonos.com/Services/1.1"><getMetadataResult>` +
 		`<index>1</index><count>1</count><total>2</total>` +
-		`<mediaMetadata><id>track:tr-9</id><itemType>track</itemType><title>Second Song</title><mimeType>audio/flac</mimeType>` +
-		`<trackMetadata><artistId>artist:ar-1</artistId><artist>CARNÚN</artist><albumId>album:al-3</albumId><album>CARNÚN</album>` +
+		`<mediaMetadata><id>track:tr-9</id><itemType>track</itemType><title>Remote Control</title><mimeType>audio/flac</mimeType>` +
+		`<trackMetadata><artistId>artist:ar-1</artistId><artist>The Clash</artist><albumId>album:al-3</albumId><album>The Clash</album>` +
 		`<duration>215</duration><trackNumber>2</trackNumber></trackMetadata>` +
 		`<dynamic><property><name>rating</name><value>100</value></property></dynamic>` +
 		`</mediaMetadata></getMetadataResult></getMetadataResponse>`
@@ -152,8 +152,8 @@ func TestGetMetadataRecursiveDirectory(t *testing.T) {
 func TestGetMetadataRecursiveAlbum(t *testing.T) {
 	// Arrange
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","album":{"id":"al-1","name":"First Album","song":[`+
-			`{"id":"tr-1","title":"First Song"},{"id":"tr-2","title":"Second Song"}]}}}`)
+		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","album":{"id":"al-1","name":"Give 'Em Enough Rope","song":[`+
+			`{"id":"tr-1","title":"Safe European Home"},{"id":"tr-2","title":"English Civil War"}]}}}`)
 	}))
 	defer srv.Close()
 	c := newTestCatalog(t, srv.URL)
@@ -205,7 +205,7 @@ func TestGetMediaMetadata(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotID, gotUser = r.URL.Query().Get("id"), r.URL.Query().Get("u")
 		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","song":`+
-			`{"id":"tr-2","title":"Second Song","album":"First Album","albumId":"al-1","artist":"CARNÚN","artistId":"ar-1",`+
+			`{"id":"tr-2","title":"English Civil War","album":"Give 'Em Enough Rope","albumId":"al-1","artist":"The Clash","artistId":"ar-1",`+
 			`"track":2,"duration":215,"contentType":"audio/flac"}}}`)
 	}))
 	defer srv.Close()
@@ -229,8 +229,8 @@ func TestGetMediaMetadata(t *testing.T) {
 		t.Errorf("user = %q, want %q", gotUser, "bob")
 	}
 	want := `<getMediaMetadataResponse xmlns="http://www.sonos.com/Services/1.1"><getMediaMetadataResult>` +
-		`<id>track:tr-2</id><itemType>track</itemType><title>Second Song</title><mimeType>audio/flac</mimeType>` +
-		`<trackMetadata><artistId>artist:ar-1</artistId><artist>CARNÚN</artist><albumId>album:al-1</albumId><album>First Album</album>` +
+		`<id>track:tr-2</id><itemType>track</itemType><title>English Civil War</title><mimeType>audio/flac</mimeType>` +
+		`<trackMetadata><artistId>artist:ar-1</artistId><artist>The Clash</artist><albumId>album:al-1</albumId><album>Give &#39;Em Enough Rope</album>` +
 		`<duration>215</duration><trackNumber>2</trackNumber></trackMetadata>` +
 		`<dynamic><property><name>rating</name><value>100</value></property></dynamic>` +
 		`</getMediaMetadataResult></getMediaMetadataResponse>`
@@ -289,71 +289,71 @@ func TestGetExtendedMetadata(t *testing.T) {
 		{
 			name:   "artist",
 			id:     "artist:ar-1",
-			result: `"artist":{"id":"ar-1","name":"CARNÚN","album":[{"id":"al-1","name":"First Album"}]}`,
+			result: `"artist":{"id":"ar-1","name":"The Clash","album":[{"id":"al-1","name":"Give 'Em Enough Rope"}]}`,
 			wantID: "ar-1",
-			want:   `<mediaCollection><id>artist:ar-1</id><itemType>artist</itemType><title>CARNÚN</title></mediaCollection>`,
+			want:   `<mediaCollection><id>artist:ar-1</id><itemType>artist</itemType><title>The Clash</title></mediaCollection>`,
 		},
 		{
 			name:   "album",
 			id:     "album:al-1",
-			result: `"album":{"id":"al-1","name":"First Album","artist":"CARNÚN","artistId":"ar-1","song":[{"id":"tr-1","title":"First Song"}]}`,
+			result: `"album":{"id":"al-1","name":"Give 'Em Enough Rope","artist":"The Clash","artistId":"ar-1","song":[{"id":"tr-1","title":"Safe European Home"}]}`,
 			wantID: "al-1",
-			want: `<mediaCollection><id>album:al-1</id><itemType>album</itemType><title>First Album</title>` +
-				`<artist>CARNÚN</artist><artistId>artist:ar-1</artistId><canPlay>true</canPlay></mediaCollection>`,
+			want: `<mediaCollection><id>album:al-1</id><itemType>album</itemType><title>Give &#39;Em Enough Rope</title>` +
+				`<artist>The Clash</artist><artistId>artist:ar-1</artistId><canPlay>true</canPlay></mediaCollection>`,
 		},
 		{
 			// Gonic sends no artist for an album that has no album artist.
 			name:   "album without an artist",
 			id:     "album:al-2",
-			result: `"album":{"id":"al-2","name":"Second Album","song":[{"id":"tr-4","title":"Fourth Song"}]}`,
+			result: `"album":{"id":"al-2","name":"Sandinista!","song":[{"id":"tr-4","title":"The Magnificent Seven"}]}`,
 			wantID: "al-2",
-			want:   `<mediaCollection><id>album:al-2</id><itemType>album</itemType><title>Second Album</title><canPlay>true</canPlay></mediaCollection>`,
+			want:   `<mediaCollection><id>album:al-2</id><itemType>album</itemType><title>Sandinista!</title><canPlay>true</canPlay></mediaCollection>`,
 		},
 		{
 			name: "track with a star",
 			id:   "track:tr-2",
-			result: `"song":{"id":"tr-2","title":"Second Song","album":"First Album","albumId":"al-1","artist":"CARNÚN","artistId":"ar-1",` +
+			result: `"song":{"id":"tr-2","title":"English Civil War","album":"Give 'Em Enough Rope","albumId":"al-1","artist":"The Clash","artistId":"ar-1",` +
 				`"track":2,"duration":215,"contentType":"audio/flac","starred":"2026-11-30T19:05:11Z"}`,
 			wantID: "tr-2",
-			want: `<mediaMetadata><id>track:tr-2</id><itemType>track</itemType><title>Second Song</title><mimeType>audio/flac</mimeType>` +
-				`<trackMetadata><artistId>artist:ar-1</artistId><artist>CARNÚN</artist><albumId>album:al-1</albumId><album>First Album</album>` +
+			want: `<mediaMetadata><id>track:tr-2</id><itemType>track</itemType><title>English Civil War</title><mimeType>audio/flac</mimeType>` +
+				`<trackMetadata><artistId>artist:ar-1</artistId><artist>The Clash</artist><albumId>album:al-1</albumId><album>Give &#39;Em Enough Rope</album>` +
 				`<duration>215</duration><trackNumber>2</trackNumber></trackMetadata>` +
 				`<dynamic><property><name>rating</name><value>101</value></property></dynamic></mediaMetadata>`,
 		},
 		{
 			name:   "track without an artist",
 			id:     "track:tr-3",
-			result: `"song":{"id":"tr-3","title":"Third Song","album":"First Album","albumId":"al-1","track":3,"duration":90,"contentType":"audio/mpeg"}`,
+			result: `"song":{"id":"tr-3","title":"Tommy Gun","album":"Give 'Em Enough Rope","albumId":"al-1","track":3,"duration":90,"contentType":"audio/mpeg"}`,
 			wantID: "tr-3",
-			want: `<mediaMetadata><id>track:tr-3</id><itemType>track</itemType><title>Third Song</title><mimeType>audio/mpeg</mimeType>` +
-				`<trackMetadata><albumId>album:al-1</albumId><album>First Album</album><duration>90</duration><trackNumber>3</trackNumber></trackMetadata>` +
+			want: `<mediaMetadata><id>track:tr-3</id><itemType>track</itemType><title>Tommy Gun</title><mimeType>audio/mpeg</mimeType>` +
+				`<trackMetadata><albumId>album:al-1</albumId><album>Give &#39;Em Enough Rope</album><duration>90</duration><trackNumber>3</trackNumber></trackMetadata>` +
 				`<dynamic><property><name>rating</name><value>100</value></property></dynamic></mediaMetadata>`,
 		},
 		{
 			// Gonic sends the cover of an album for an artist without an image from Last.fm.
 			name:   "artist with a cover",
 			id:     "artist:ar-2",
-			result: `"artist":{"id":"ar-2","name":"IOK-1","coverArt":"al-6","album":[{"id":"al-6","name":"Sixth Album"}]}`,
+			result: `"artist":{"id":"ar-2","name":"Wire","coverArt":"al-6","album":[{"id":"al-6","name":"Pink Flag"}]}`,
 			wantID: "ar-2",
-			want: `<mediaCollection><id>artist:ar-2</id><itemType>artist</itemType><title>IOK-1</title>` +
+			want: `<mediaCollection><id>artist:ar-2</id><itemType>artist</itemType><title>Wire</title>` +
 				`<albumArtURI>https://art.example.com/bob/al-6</albumArtURI></mediaCollection>`,
 		},
 		{
 			name:   "album with a cover",
 			id:     "album:al-3",
-			result: `"album":{"id":"al-3","name":"Third Album","coverArt":"cover-3","song":[{"id":"tr-5","title":"Fifth Song"}]}`,
+			result: `"album":{"id":"al-3","name":"Combat Rock","coverArt":"cover-3","song":[{"id":"tr-5","title":"Know Your Rights"}]}`,
 			wantID: "al-3",
-			want: `<mediaCollection><id>album:al-3</id><itemType>album</itemType><title>Third Album</title><canPlay>true</canPlay>` +
+			want: `<mediaCollection><id>album:al-3</id><itemType>album</itemType><title>Combat Rock</title><canPlay>true</canPlay>` +
 				`<albumArtURI>https://art.example.com/bob/cover-3</albumArtURI></mediaCollection>`,
 		},
 		{
 			name: "track with a cover",
 			id:   "track:tr-5",
-			result: `"song":{"id":"tr-5","title":"Fifth Song","album":"Third Album","albumId":"al-3","coverArt":"cover-5",` +
+			result: `"song":{"id":"tr-5","title":"Know Your Rights","album":"Combat Rock","albumId":"al-3","coverArt":"cover-5",` +
 				`"track":1,"duration":200,"contentType":"audio/mpeg"}`,
 			wantID: "tr-5",
-			want: `<mediaMetadata><id>track:tr-5</id><itemType>track</itemType><title>Fifth Song</title><mimeType>audio/mpeg</mimeType>` +
-				`<trackMetadata><albumId>album:al-3</albumId><album>Third Album</album><duration>200</duration>` +
+			want: `<mediaMetadata><id>track:tr-5</id><itemType>track</itemType><title>Know Your Rights</title><mimeType>audio/mpeg</mimeType>` +
+				`<trackMetadata><albumId>album:al-3</albumId><album>Combat Rock</album><duration>200</duration>` +
 				`<albumArtURI>https://art.example.com/bob/cover-5</albumArtURI>` +
 				`<trackNumber>1</trackNumber></trackMetadata>` +
 				`<dynamic><property><name>rating</name><value>100</value></property></dynamic></mediaMetadata>`,
@@ -361,37 +361,37 @@ func TestGetExtendedMetadata(t *testing.T) {
 		{
 			name: "directory with tracks",
 			id:   "directory:al-4",
-			result: `"directory":{"id":"al-4","name":"First Album","child":[{"id":"al-7","title":"Bonus","isDir":true},` +
-				`{"id":"tr-8","title":"First Song","isDir":false,"artist":"CARNÚN","artistId":"ar-1"},` +
-				`{"id":"tr-9","title":"Second Song","isDir":false,"artist":"IOK-1","artistId":"ar-2"}]}`,
+			result: `"directory":{"id":"al-4","name":"Give 'Em Enough Rope","child":[{"id":"al-7","title":"Bonus","isDir":true},` +
+				`{"id":"tr-8","title":"Safe European Home","isDir":false,"artist":"The Clash","artistId":"ar-1"},` +
+				`{"id":"tr-9","title":"English Civil War","isDir":false,"artist":"Wire","artistId":"ar-2"}]}`,
 			wantID: "al-4",
-			want: `<mediaCollection><id>directory:al-4</id><itemType>album</itemType><title>First Album</title>` +
-				`<artist>CARNÚN</artist><artistId>artist:ar-1</artistId><canPlay>true</canPlay></mediaCollection>`,
+			want: `<mediaCollection><id>directory:al-4</id><itemType>album</itemType><title>Give &#39;Em Enough Rope</title>` +
+				`<artist>The Clash</artist><artistId>artist:ar-1</artistId><canPlay>true</canPlay></mediaCollection>`,
 		},
 		{
 			name:   "directory without tracks",
 			id:     "directory:al-5",
-			result: `"directory":{"id":"al-5","name":"Second Album","child":[{"id":"al-7","title":"Disc 1","isDir":true}]}`,
+			result: `"directory":{"id":"al-5","name":"Sandinista!","child":[{"id":"al-7","title":"Disc 1","isDir":true}]}`,
 			wantID: "al-5",
-			want:   `<mediaCollection><id>directory:al-5</id><itemType>container</itemType><title>Second Album</title></mediaCollection>`,
+			want:   `<mediaCollection><id>directory:al-5</id><itemType>container</itemType><title>Sandinista!</title></mediaCollection>`,
 		},
 		{
 			// Gonic sends no cover for the directory that it reads.
 			name: "directory with the cover of its first track",
 			id:   "directory:al-6",
-			result: `"directory":{"id":"al-6","name":"Third Album","child":[` +
-				`{"id":"tr-10","title":"First Song","isDir":false,"coverArt":"al-6"},{"id":"tr-11","title":"Second Song","isDir":false,"coverArt":"tr-11"}]}`,
+			result: `"directory":{"id":"al-6","name":"Combat Rock","child":[` +
+				`{"id":"tr-10","title":"Know Your Rights","isDir":false,"coverArt":"al-6"},{"id":"tr-11","title":"Car Jamming","isDir":false,"coverArt":"tr-11"}]}`,
 			wantID: "al-6",
-			want: `<mediaCollection><id>directory:al-6</id><itemType>album</itemType><title>Third Album</title><canPlay>true</canPlay>` +
+			want: `<mediaCollection><id>directory:al-6</id><itemType>album</itemType><title>Combat Rock</title><canPlay>true</canPlay>` +
 				`<albumArtURI>https://art.example.com/bob/al-6</albumArtURI></mediaCollection>`,
 		},
 		{
 			name: "directory with a cover of its own",
 			id:   "directory:al-7",
-			result: `"directory":{"id":"al-7","name":"Fourth Album","coverArt":"cover-7","child":[` +
-				`{"id":"tr-12","title":"First Song","isDir":false,"coverArt":"cover-12"}]}`,
+			result: `"directory":{"id":"al-7","name":"Cut the Crap","coverArt":"cover-7","child":[` +
+				`{"id":"tr-12","title":"Dictator","isDir":false,"coverArt":"cover-12"}]}`,
 			wantID: "al-7",
-			want: `<mediaCollection><id>directory:al-7</id><itemType>album</itemType><title>Fourth Album</title><canPlay>true</canPlay>` +
+			want: `<mediaCollection><id>directory:al-7</id><itemType>album</itemType><title>Cut the Crap</title><canPlay>true</canPlay>` +
 				`<albumArtURI>https://art.example.com/bob/cover-7</albumArtURI></mediaCollection>`,
 		},
 	}

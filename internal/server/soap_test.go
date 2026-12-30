@@ -148,7 +148,7 @@ func TestHandleSOAPRejectsToken(t *testing.T) {
 		want          string // the fault code
 	}{
 		{"no token", soapEnvelope(getRoot), "", "Client.LoginUnsupported"},
-		{"search, no token", soapEnvelope(searchRequest("artists", "car", 0, 100)), "", "Client.LoginUnsupported"},
+		{"search, no token", soapEnvelope(searchRequest("artists", "cla", 0, 100)), "", "Client.LoginUnsupported"},
 		{"rateItem, no token", soapEnvelope(rateItemRequest("track:42", 101)), "", "Client.LoginUnsupported"},
 		{"bad token in the SOAP header", soapEnvelopeWithToken("not a token", getRoot), "", "Client.LoginUnauthorized"},
 		{"bad token in Authorization", soapEnvelope(getRoot), "Bearer not-a-token", "Client.LoginUnauthorized"},
@@ -219,8 +219,8 @@ func TestHandleSOAPGetMetadata(t *testing.T) {
 func TestHandleSOAPGetMetadataRecursive(t *testing.T) {
 	// Arrange: a directory with a directory and a song
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","directory":{"id":"al-3","name":"CARNÚN","child":[`+
-			`{"id":"al-4","title":"First Album","isDir":true},{"id":"42","title":"First Song","isDir":false}]}}}`)
+		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","directory":{"id":"al-3","name":"The Clash","child":[`+
+			`{"id":"al-4","title":"Give 'Em Enough Rope","isDir":true},{"id":"42","title":"Janie Jones","isDir":false}]}}}`)
 	}))
 	defer srv.Close()
 	s := &server{tokens: newTestTokenSealer(t, 1), subsonic: newTestSubsonicClient(t, srv.URL)}
@@ -285,7 +285,7 @@ func TestHandleSOAPGetMediaURI(t *testing.T) {
 func TestHandleSOAPGetMediaMetadata(t *testing.T) {
 	// Arrange
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","song":{"id":"42","title":"First Song"}}}`)
+		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","song":{"id":"42","title":"Janie Jones"}}}`)
 	}))
 	defer srv.Close()
 	s := &server{tokens: newTestTokenSealer(t, 1), subsonic: newTestSubsonicClient(t, srv.URL)}
@@ -300,7 +300,7 @@ func TestHandleSOAPGetMediaMetadata(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Errorf("status %d, want %d", rec.Code, http.StatusOK)
 	}
-	if want := "<getMediaMetadataResult><id>track:42</id><itemType>track</itemType><title>First Song</title>"; !strings.Contains(rec.Body.String(), want) {
+	if want := "<getMediaMetadataResult><id>track:42</id><itemType>track</itemType><title>Janie Jones</title>"; !strings.Contains(rec.Body.String(), want) {
 		t.Errorf("body = %s, want it to contain %s", rec.Body, want)
 	}
 }
@@ -308,7 +308,7 @@ func TestHandleSOAPGetMediaMetadata(t *testing.T) {
 func TestHandleSOAPGetExtendedMetadata(t *testing.T) {
 	// Arrange
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","song":{"id":"42","title":"First Song","coverArt":"al-2"}}}`)
+		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","song":{"id":"42","title":"Janie Jones","coverArt":"al-2"}}}`)
 	}))
 	defer srv.Close()
 	publicURL := testURL(t, "https://gonos.example.com/music")
@@ -327,7 +327,7 @@ func TestHandleSOAPGetExtendedMetadata(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Errorf("status %d, want %d", rec.Code, http.StatusOK)
 	}
-	if want := "<getExtendedMetadataResult><mediaMetadata><id>track:42</id><itemType>track</itemType><title>First Song</title>"; !strings.Contains(rec.Body.String(), want) {
+	if want := "<getExtendedMetadataResult><mediaMetadata><id>track:42</id><itemType>track</itemType><title>Janie Jones</title>"; !strings.Contains(rec.Body.String(), want) {
 		t.Errorf("body = %s, want it to contain %s", rec.Body, want)
 	}
 	want := "<albumArtURI>https://gonos.example.com/music/art/sealed(bob,abc,def,al-2)/size/180</albumArtURI>"

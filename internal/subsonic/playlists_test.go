@@ -57,8 +57,8 @@ func TestPlaylistSongs(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		got = r.URL
 		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","playlist":{"id":"pl-1","name":"Road Trip","songCount":2,"entry":[`+
-			`{"id":"tr-2","title":"Second Song","isDir":false,"album":"First Album","artist":"CARNÚN","track":2,"duration":215,"suffix":"flac","contentType":"audio/flac"},`+
-			`{"id":"tr-7","title":"Other Song"}]}}}`)
+			`{"id":"tr-2","title":"English Civil War","isDir":false,"album":"Give 'Em Enough Rope","artist":"The Clash","track":2,"duration":215,"suffix":"flac","contentType":"audio/flac"},`+
+			`{"id":"tr-7","title":"A Forest"}]}}}`)
 	}))
 	defer srv.Close()
 	c := newTestClient(t, srv.URL)
@@ -77,8 +77,8 @@ func TestPlaylistSongs(t *testing.T) {
 		t.Errorf("id = %q, want %q", id, "pl-1")
 	}
 	want := []Song{
-		{ID: "tr-2", Title: "Second Song", Artist: "CARNÚN", Album: "First Album", Track: 2, Duration: 215, ContentType: "audio/flac"},
-		{ID: "tr-7", Title: "Other Song"},
+		{ID: "tr-2", Title: "English Civil War", Artist: "The Clash", Album: "Give 'Em Enough Rope", Track: 2, Duration: 215, ContentType: "audio/flac"},
+		{ID: "tr-7", Title: "A Forest"},
 	}
 	if !slices.Equal(songs, want) {
 		t.Errorf("songs = %+v, want %+v", songs, want)

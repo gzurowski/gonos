@@ -52,7 +52,7 @@ func TestGetMetadataSingleMusicFolder(t *testing.T) {
 	mux.HandleFunc("/rest/getIndexes", func(w http.ResponseWriter, r *http.Request) {
 		gotID = r.URL.Query().Get("musicFolderId")
 		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","indexes":{"index":[`+
-			`{"name":"C","artist":[{"id":"al-3","name":"CARNÚN"}]}]}}}`)
+			`{"name":"T","artist":[{"id":"al-3","name":"The Clash"}]}]}}}`)
 	})
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
@@ -74,7 +74,7 @@ func TestGetMetadataSingleMusicFolder(t *testing.T) {
 	}
 	want := `<getMetadataResponse xmlns="http://www.sonos.com/Services/1.1"><getMetadataResult>` +
 		`<index>0</index><count>1</count><total>1</total>` +
-		`<mediaCollection><id>directory:al-3</id><itemType>container</itemType><title>CARNÚN</title></mediaCollection>` +
+		`<mediaCollection><id>directory:al-3</id><itemType>container</itemType><title>The Clash</title></mediaCollection>` +
 		`</getMetadataResult></getMetadataResponse>`
 	if string(got) != want {
 		t.Errorf("response = %s, want %s", got, want)
@@ -113,8 +113,8 @@ func TestGetMetadataMusicFolderDirectories(t *testing.T) {
 	mux.HandleFunc("/rest/getIndexes", func(w http.ResponseWriter, r *http.Request) {
 		gotID = r.URL.Query().Get("musicFolderId")
 		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","indexes":{"index":[`+
-			`{"name":"C","artist":[{"id":"al-3","name":"CARNÚN"}]},`+
-			`{"name":"N","artist":[{"id":"al-9","name":"New Artist"}]}]}}}`)
+			`{"name":"T","artist":[{"id":"al-3","name":"The Clash"}]},`+
+			`{"name":"W","artist":[{"id":"al-9","name":"Wire"}]}]}}}`)
 	})
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
@@ -143,8 +143,8 @@ func TestGetMetadataMusicFolderDirectories(t *testing.T) {
 	}
 	want := `<getMetadataResponse xmlns="http://www.sonos.com/Services/1.1"><getMetadataResult>` +
 		`<index>0</index><count>2</count><total>2</total>` +
-		`<mediaCollection><id>directory:al-3</id><itemType>container</itemType><title>CARNÚN</title></mediaCollection>` +
-		`<mediaCollection><id>directory:al-9</id><itemType>container</itemType><title>New Artist</title></mediaCollection>` +
+		`<mediaCollection><id>directory:al-3</id><itemType>container</itemType><title>The Clash</title></mediaCollection>` +
+		`<mediaCollection><id>directory:al-9</id><itemType>container</itemType><title>Wire</title></mediaCollection>` +
 		`</getMetadataResult></getMetadataResponse>`
 	if string(got) != want {
 		t.Errorf("response = %s, want %s", got, want)
@@ -155,8 +155,8 @@ func TestGetMetadataMusicFolderDirectoryKinds(t *testing.T) {
 	// Arrange: a directory with directories, one without directories, and one without a count
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","indexes":{"index":[`+
-			`{"name":"C","artist":[{"id":"al-3","name":"CARNÚN","albumCount":2},{"id":"al-9","name":"Chi.Otic","albumCount":0}]},`+
-			`{"name":"I","artist":[{"id":"al-4","name":"IOK-1"}]}]}}}`)
+			`{"name":"T","artist":[{"id":"al-3","name":"The Clash","albumCount":2},{"id":"al-9","name":"The Cure","albumCount":0}]},`+
+			`{"name":"W","artist":[{"id":"al-4","name":"Wire"}]}]}}}`)
 	}))
 	defer srv.Close()
 	c := newTestCatalog(t, srv.URL)
@@ -174,9 +174,9 @@ func TestGetMetadataMusicFolderDirectoryKinds(t *testing.T) {
 	}
 	want := `<getMetadataResponse xmlns="http://www.sonos.com/Services/1.1"><getMetadataResult>` +
 		`<index>0</index><count>3</count><total>3</total>` +
-		`<mediaCollection><id>directory:al-3</id><itemType>container</itemType><title>CARNÚN</title></mediaCollection>` +
-		`<mediaCollection><id>directory:al-9</id><itemType>album</itemType><title>Chi.Otic</title><canPlay>true</canPlay></mediaCollection>` +
-		`<mediaCollection><id>directory:al-4</id><itemType>container</itemType><title>IOK-1</title></mediaCollection>` +
+		`<mediaCollection><id>directory:al-3</id><itemType>container</itemType><title>The Clash</title></mediaCollection>` +
+		`<mediaCollection><id>directory:al-9</id><itemType>album</itemType><title>The Cure</title><canPlay>true</canPlay></mediaCollection>` +
+		`<mediaCollection><id>directory:al-4</id><itemType>container</itemType><title>Wire</title></mediaCollection>` +
 		`</getMetadataResult></getMetadataResponse>`
 	if string(got) != want {
 		t.Errorf("response = %s, want %s", got, want)
@@ -186,14 +186,14 @@ func TestGetMetadataMusicFolderDirectoryKinds(t *testing.T) {
 func TestGetMetadataDirectoryKinds(t *testing.T) {
 	// A directory with three directories: one has songs, one has only a directory, and one is empty.
 	children := map[string]string{
-		"al-3": `{"id":"al-4","title":"First Album","isDir":true},{"id":"al-5","title":"Second Album","isDir":true},{"id":"al-6","title":"Empty","isDir":true}`,
-		"al-4": `{"id":"tr-8","title":"First Song","isDir":false,"artist":"CARNÚN","artistId":"ar-1"},{"id":"tr-9","title":"Second Song","isDir":false,"artist":"IOK-1","artistId":"ar-2"}`,
+		"al-3": `{"id":"al-4","title":"Give 'Em Enough Rope","isDir":true},{"id":"al-5","title":"Sandinista!","isDir":true},{"id":"al-6","title":"Empty","isDir":true}`,
+		"al-4": `{"id":"tr-8","title":"Safe European Home","isDir":false,"artist":"The Clash","artistId":"ar-1"},{"id":"tr-9","title":"English Civil War","isDir":false,"artist":"Wire","artistId":"ar-2"}`,
 		"al-5": `{"id":"al-7","title":"Disc 1","isDir":true}`,
 		"al-6": ``,
 	}
 	const (
-		withSongs     = `<mediaCollection><id>directory:al-4</id><itemType>album</itemType><title>First Album</title><artist>CARNÚN</artist><artistId>artist:ar-1</artistId><canPlay>true</canPlay></mediaCollection>`
-		withDirectory = `<mediaCollection><id>directory:al-5</id><itemType>container</itemType><title>Second Album</title></mediaCollection>`
+		withSongs     = `<mediaCollection><id>directory:al-4</id><itemType>album</itemType><title>Give &#39;Em Enough Rope</title><artist>The Clash</artist><artistId>artist:ar-1</artistId><canPlay>true</canPlay></mediaCollection>`
+		withDirectory = `<mediaCollection><id>directory:al-5</id><itemType>container</itemType><title>Sandinista!</title></mediaCollection>`
 		empty         = `<mediaCollection><id>directory:al-6</id><itemType>container</itemType><title>Empty</title></mediaCollection>`
 	)
 	tests := []struct {
@@ -258,10 +258,10 @@ func TestGetMetadataDirectoryKindError(t *testing.T) {
 		switch id {
 		case "al-3":
 			io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","directory":{"id":"al-3","child":[`+
-				`{"id":"al-4","title":"First Album","isDir":true},{"id":"al-5","title":"Second Album","isDir":true},{"id":"al-6","title":"Third Album","isDir":true}]}}}`)
+				`{"id":"al-4","title":"Give 'Em Enough Rope","isDir":true},{"id":"al-5","title":"Sandinista!","isDir":true},{"id":"al-6","title":"Combat Rock","isDir":true}]}}}`)
 		case "al-4":
 			io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","directory":{"id":"al-4","child":[`+
-				`{"id":"tr-8","title":"First Song","isDir":false,"artist":"CARNÚN","artistId":"ar-1"}]}}}`)
+				`{"id":"tr-8","title":"Safe European Home","isDir":false,"artist":"The Clash","artistId":"ar-1"}]}}}`)
 		default:
 			io.WriteString(w, `{"subsonic-response":{"status":"failed","version":"1.16.1","error":{"code":70,"message":"Directory not found"}}}`)
 		}
@@ -281,9 +281,9 @@ func TestGetMetadataDirectoryKindError(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := `<getMetadataResponse xmlns="http://www.sonos.com/Services/1.1"><getMetadataResult><index>0</index><count>3</count><total>3</total>` +
-		`<mediaCollection><id>directory:al-4</id><itemType>album</itemType><title>First Album</title><artist>CARNÚN</artist><artistId>artist:ar-1</artistId><canPlay>true</canPlay></mediaCollection>` +
-		`<mediaCollection><id>directory:al-5</id><itemType>container</itemType><title>Second Album</title></mediaCollection>` +
-		`<mediaCollection><id>directory:al-6</id><itemType>container</itemType><title>Third Album</title></mediaCollection>` +
+		`<mediaCollection><id>directory:al-4</id><itemType>album</itemType><title>Give &#39;Em Enough Rope</title><artist>The Clash</artist><artistId>artist:ar-1</artistId><canPlay>true</canPlay></mediaCollection>` +
+		`<mediaCollection><id>directory:al-5</id><itemType>container</itemType><title>Sandinista!</title></mediaCollection>` +
+		`<mediaCollection><id>directory:al-6</id><itemType>container</itemType><title>Combat Rock</title></mediaCollection>` +
 		`</getMetadataResult></getMetadataResponse>`
 	if string(got) != want {
 		t.Errorf("response = %s, want %s", got, want)
@@ -301,13 +301,13 @@ func TestGetMetadataDirectory(t *testing.T) {
 		id := r.URL.Query().Get("id")
 		if id == "al-4" {
 			// gonos also reads the directory in the list, which has no songs.
-			io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","directory":{"id":"al-4","name":"First Album"}}}`)
+			io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","directory":{"id":"al-4","name":"Give 'Em Enough Rope"}}}`)
 			return
 		}
 		gotID = id
-		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","directory":{"id":"al-3","name":"CARNÚN","child":[`+
-			`{"id":"al-4","title":"First Album","isDir":true},`+
-			`{"id":"tr-9","title":"Loose Song","isDir":false,"album":"CARNÚN","albumId":"al-3","artist":"CARNÚN","artistId":"ar-1",`+
+		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","directory":{"id":"al-3","name":"The Clash","child":[`+
+			`{"id":"al-4","title":"Give 'Em Enough Rope","isDir":true},`+
+			`{"id":"tr-9","title":"Janie Jones","isDir":false,"album":"The Clash","albumId":"al-3","artist":"The Clash","artistId":"ar-1",`+
 			`"track":1,"duration":215,"contentType":"audio/flac"}]}}}`)
 	}))
 	defer srv.Close()
@@ -330,12 +330,12 @@ func TestGetMetadataDirectory(t *testing.T) {
 	// The track goes out before the directory, although Subsonic lists the directory first.
 	want := `<getMetadataResponse xmlns="http://www.sonos.com/Services/1.1"><getMetadataResult>` +
 		`<index>0</index><count>2</count><total>2</total>` +
-		`<mediaMetadata><id>track:tr-9</id><itemType>track</itemType><title>Loose Song</title><mimeType>audio/flac</mimeType>` +
-		`<trackMetadata><artistId>artist:ar-1</artistId><artist>CARNÚN</artist><albumId>album:al-3</albumId><album>CARNÚN</album>` +
+		`<mediaMetadata><id>track:tr-9</id><itemType>track</itemType><title>Janie Jones</title><mimeType>audio/flac</mimeType>` +
+		`<trackMetadata><artistId>artist:ar-1</artistId><artist>The Clash</artist><albumId>album:al-3</albumId><album>The Clash</album>` +
 		`<duration>215</duration><trackNumber>1</trackNumber></trackMetadata>` +
 		`<dynamic><property><name>rating</name><value>100</value></property></dynamic>` +
 		`</mediaMetadata>` +
-		`<mediaCollection><id>directory:al-4</id><itemType>container</itemType><title>First Album</title></mediaCollection>` +
+		`<mediaCollection><id>directory:al-4</id><itemType>container</itemType><title>Give &#39;Em Enough Rope</title></mediaCollection>` +
 		`</getMetadataResult></getMetadataResponse>`
 	if string(got) != want {
 		t.Errorf("response = %s, want %s", got, want)
@@ -345,9 +345,9 @@ func TestGetMetadataDirectory(t *testing.T) {
 func TestGetMetadataDirectoryTrackPositions(t *testing.T) {
 	// Arrange: a directory with a directory and two songs
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","directory":{"id":"al-3","name":"CARNÚN","child":[`+
-			`{"id":"al-4","title":"First Album","isDir":true},`+
-			`{"id":"tr-8","title":"First Song","isDir":false},{"id":"tr-9","title":"Second Song","isDir":false}]}}}`)
+		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","directory":{"id":"al-3","name":"The Clash","child":[`+
+			`{"id":"al-4","title":"Give 'Em Enough Rope","isDir":true},`+
+			`{"id":"tr-8","title":"Janie Jones","isDir":false},{"id":"tr-9","title":"Remote Control","isDir":false}]}}}`)
 	}))
 	defer srv.Close()
 	c := newTestCatalog(t, srv.URL)

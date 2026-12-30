@@ -20,8 +20,8 @@ func TestGetMetadataArtistAlbums(t *testing.T) {
 	var gotID string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotID = r.URL.Query().Get("id")
-		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","artist":{"id":"16","name":"CARNÚN","album":[`+
-			`{"id":"al-2","name":"Second Album"},{"id":"al-1","name":"First Album","artist":"CARNÚN","artistId":"16"}]}}}`)
+		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","artist":{"id":"16","name":"The Clash","album":[`+
+			`{"id":"al-2","name":"Sandinista!"},{"id":"al-1","name":"Give 'Em Enough Rope","artist":"The Clash","artistId":"16"}]}}}`)
 	}))
 	defer srv.Close()
 	c := newTestCatalog(t, srv.URL)
@@ -42,8 +42,8 @@ func TestGetMetadataArtistAlbums(t *testing.T) {
 	}
 	want := `<getMetadataResponse xmlns="http://www.sonos.com/Services/1.1"><getMetadataResult>` +
 		`<index>1</index><count>1</count><total>2</total>` +
-		`<mediaCollection><id>album:al-1</id><itemType>album</itemType><title>First Album</title>` +
-		`<artist>CARNÚN</artist><artistId>artist:16</artistId><canPlay>true</canPlay></mediaCollection>` +
+		`<mediaCollection><id>album:al-1</id><itemType>album</itemType><title>Give &#39;Em Enough Rope</title>` +
+		`<artist>The Clash</artist><artistId>artist:16</artistId><canPlay>true</canPlay></mediaCollection>` +
 		`</getMetadataResult></getMetadataResponse>`
 	if string(got) != want {
 		t.Errorf("response = %s, want %s", got, want)
@@ -239,9 +239,9 @@ func TestGetMetadataAlbumTracks(t *testing.T) {
 	var gotID string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotID = r.URL.Query().Get("id")
-		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","album":{"id":"al-1","name":"First Album","song":[`+
-			`{"id":"tr-1","title":"First Song"},`+
-			`{"id":"tr-2","title":"Second Song","album":"First Album","albumId":"al-1","artist":"CARNÚN","artistId":"ar-1",`+
+		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","album":{"id":"al-1","name":"Give 'Em Enough Rope","song":[`+
+			`{"id":"tr-1","title":"Safe European Home"},`+
+			`{"id":"tr-2","title":"English Civil War","album":"Give 'Em Enough Rope","albumId":"al-1","artist":"The Clash","artistId":"ar-1",`+
 			`"track":2,"duration":215,"contentType":"audio/flac"}]}}}`)
 	}))
 	defer srv.Close()
@@ -263,8 +263,8 @@ func TestGetMetadataAlbumTracks(t *testing.T) {
 	}
 	want := `<getMetadataResponse xmlns="http://www.sonos.com/Services/1.1"><getMetadataResult>` +
 		`<index>1</index><count>1</count><total>2</total>` +
-		`<mediaMetadata><id>track:tr-2</id><itemType>track</itemType><title>Second Song</title><mimeType>audio/flac</mimeType>` +
-		`<trackMetadata><artistId>artist:ar-1</artistId><artist>CARNÚN</artist><albumId>album:al-1</albumId><album>First Album</album>` +
+		`<mediaMetadata><id>track:tr-2</id><itemType>track</itemType><title>English Civil War</title><mimeType>audio/flac</mimeType>` +
+		`<trackMetadata><artistId>artist:ar-1</artistId><artist>The Clash</artist><albumId>album:al-1</albumId><album>Give &#39;Em Enough Rope</album>` +
 		`<duration>215</duration><trackNumber>2</trackNumber></trackMetadata>` +
 		`<dynamic><property><name>rating</name><value>100</value></property></dynamic>` +
 		`</mediaMetadata></getMetadataResult></getMetadataResponse>`

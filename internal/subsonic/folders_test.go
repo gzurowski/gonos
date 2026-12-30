@@ -64,12 +64,12 @@ func TestMusicFolderDirectories(t *testing.T) {
 			"two indexes",
 			0,
 			`{"ignoredArticles":"","lastModified":0,"index":[` +
-				`{"name":"c","artist":[{"id":"al-3","name":"CARNÚN","albumCount":1},{"id":"al-9","name":"Chi.Otic","albumCount":0}]},` +
-				`{"name":"i","artist":[{"id":"al-4","name":"IOK-1","albumCount":2}]}]}`,
+				`{"name":"t","artist":[{"id":"al-3","name":"The Clash","albumCount":1},{"id":"al-9","name":"The Cure","albumCount":0}]},` +
+				`{"name":"w","artist":[{"id":"al-4","name":"Wire","albumCount":2}]}]}`,
 			[]Directory{
-				{ID: "al-3", Name: "CARNÚN", AlbumCount: new(1)},
-				{ID: "al-9", Name: "Chi.Otic", AlbumCount: new(0)},
-				{ID: "al-4", Name: "IOK-1", AlbumCount: new(2)},
+				{ID: "al-3", Name: "The Clash", AlbumCount: new(1)},
+				{ID: "al-9", Name: "The Cure", AlbumCount: new(0)},
+				{ID: "al-4", Name: "Wire", AlbumCount: new(2)},
 			},
 		},
 		{"empty music folder", 2, `{"ignoredArticles":"","lastModified":0,"index":[]}`, nil},
@@ -116,22 +116,22 @@ func TestDirectoryContent(t *testing.T) {
 		{
 			// The entries are not sorted by kind: isDir decides, not the position.
 			"directories and songs",
-			`{"id":"al-3","name":"CARNÚN","child":[` +
-				`{"id":"al-5","title":"First Album","isDir":true,"artist":"","coverArt":"al-5","parent":"al-3","mediaType":"album"},` +
-				`{"id":"tr-2","title":"Second Song","isDir":false,"album":"CARNÚN","albumId":"al-3","artist":"CARNÚN","artistId":"ar-1",` +
+			`{"id":"al-3","name":"The Clash","child":[` +
+				`{"id":"al-5","title":"Give 'Em Enough Rope","isDir":true,"artist":"","coverArt":"al-5","parent":"al-3","mediaType":"album"},` +
+				`{"id":"tr-2","title":"Remote Control","isDir":false,"album":"The Clash","albumId":"al-3","artist":"The Clash","artistId":"ar-1",` +
 				`"track":2,"duration":215,"contentType":"audio/flac","starred":"2026-12-01T10:00:00Z","parent":"al-3","mediaType":"song"},` +
 				`{"id":"al-6","title":"Live","isDir":true,"artist":"","parent":"al-3","mediaType":"album"},` +
 				`{"id":"tr-7","title":"other.mp3","isDir":false}]}`,
-			[]Directory{{ID: "al-5", Name: "First Album", CoverArt: "al-5"}, {ID: "al-6", Name: "Live"}},
+			[]Directory{{ID: "al-5", Name: "Give 'Em Enough Rope", CoverArt: "al-5"}, {ID: "al-6", Name: "Live"}},
 			[]Song{
 				{
-					ID: "tr-2", Title: "Second Song", Artist: "CARNÚN", Album: "CARNÚN", ArtistID: "ar-1", AlbumID: "al-3",
+					ID: "tr-2", Title: "Remote Control", Artist: "The Clash", Album: "The Clash", ArtistID: "ar-1", AlbumID: "al-3",
 					Track: 2, Duration: 215, ContentType: "audio/flac", Starred: "2026-12-01T10:00:00Z",
 				},
 				{ID: "tr-7", Title: "other.mp3"},
 			},
 		},
-		{"empty directory", `{"id":"al-3","name":"CARNÚN"}`, nil, nil},
+		{"empty directory", `{"id":"al-3","name":"The Clash"}`, nil, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -157,7 +157,7 @@ func TestDirectoryContent(t *testing.T) {
 			if id := got.Query().Get("id"); id != "al-3" {
 				t.Errorf("id = %q, want %q", id, "al-3")
 			}
-			if want := (Directory{ID: "al-3", Name: "CARNÚN"}); d.Directory != want {
+			if want := (Directory{ID: "al-3", Name: "The Clash"}); d.Directory != want {
 				t.Errorf("directory = %+v, want %+v", d.Directory, want)
 			}
 			if !slices.Equal(d.Directories, tt.wantDirs) {

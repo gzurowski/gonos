@@ -109,8 +109,8 @@ func TestGetMetadataPlaylistTracks(t *testing.T) {
 	mux.HandleFunc("/rest/getPlaylist", func(w http.ResponseWriter, r *http.Request) {
 		gotID = r.URL.Query().Get("id")
 		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","playlist":{"id":"`+playlistID+`","name":"Road Trip","entry":[`+
-			`{"id":"tr-7","title":"Other Song"},`+
-			`{"id":"tr-2","title":"Second Song","album":"First Album","artist":"CARNÚN","track":2,"duration":215,"contentType":"audio/flac"}]}}}`)
+			`{"id":"tr-7","title":"A Forest"},`+
+			`{"id":"tr-2","title":"English Civil War","album":"Give 'Em Enough Rope","artist":"The Clash","track":2,"duration":215,"contentType":"audio/flac"}]}}}`)
 	})
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
@@ -139,8 +139,8 @@ func TestGetMetadataPlaylistTracks(t *testing.T) {
 	}
 	want := `<getMetadataResponse xmlns="http://www.sonos.com/Services/1.1"><getMetadataResult>` +
 		`<index>1</index><count>1</count><total>2</total>` +
-		`<mediaMetadata><id>track:tr-2</id><itemType>track</itemType><title>Second Song</title><mimeType>audio/flac</mimeType>` +
-		`<trackMetadata><artist>CARNÚN</artist><album>First Album</album><duration>215</duration><trackNumber>2</trackNumber></trackMetadata>` +
+		`<mediaMetadata><id>track:tr-2</id><itemType>track</itemType><title>English Civil War</title><mimeType>audio/flac</mimeType>` +
+		`<trackMetadata><artist>The Clash</artist><album>Give &#39;Em Enough Rope</album><duration>215</duration><trackNumber>2</trackNumber></trackMetadata>` +
 		`<dynamic><property><name>rating</name><value>100</value></property></dynamic>` +
 		`</mediaMetadata></getMetadataResult></getMetadataResponse>`
 	if string(got) != want {

@@ -19,9 +19,9 @@ func TestArtists(t *testing.T) {
 		{
 			"two indexes",
 			`{"ignoredArticles":"The","index":[` +
-				`{"name":"C","artist":[{"id":"16","name":"CARNÚN","coverArt":"ar-16","albumCount":1},{"id":"27","name":"Chi.Otic"}]},` +
-				`{"name":"I","artist":[{"id":"13","name":"IOK-1"}]}]}`,
-			[]Artist{{ID: "16", Name: "CARNÚN", CoverArt: "ar-16"}, {ID: "27", Name: "Chi.Otic"}, {ID: "13", Name: "IOK-1"}},
+				`{"name":"C","artist":[{"id":"16","name":"The Clash","coverArt":"ar-16","albumCount":1},{"id":"27","name":"The Cure"}]},` +
+				`{"name":"W","artist":[{"id":"13","name":"Wire"}]}]}`,
+			[]Artist{{ID: "16", Name: "The Clash", CoverArt: "ar-16"}, {ID: "27", Name: "The Cure"}, {ID: "13", Name: "Wire"}},
 		},
 		{"empty library", `{"ignoredArticles":"The"}`, nil},
 	}
@@ -78,8 +78,8 @@ func TestArtist(t *testing.T) {
 	var got *url.URL
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		got = r.URL
-		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","artist":{"id":"ar-1","name":"CARNÚN","albumCount":1,"album":[`+
-			`{"id":"al-1","name":"First Album"}]}}}`)
+		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","artist":{"id":"ar-1","name":"The Clash","albumCount":1,"album":[`+
+			`{"id":"al-1","name":"Give 'Em Enough Rope"}]}}}`)
 	}))
 	defer srv.Close()
 	c := newTestClient(t, srv.URL)
@@ -97,7 +97,7 @@ func TestArtist(t *testing.T) {
 	if id := got.Query().Get("id"); id != "ar-1" {
 		t.Errorf("id = %q, want %q", id, "ar-1")
 	}
-	if want := (Artist{ID: "ar-1", Name: "CARNÚN"}); a != want {
+	if want := (Artist{ID: "ar-1", Name: "The Clash"}); a != want {
 		t.Errorf("artist = %+v, want %+v", a, want)
 	}
 }
@@ -125,8 +125,8 @@ func TestArtistAlbums(t *testing.T) {
 	var got *url.URL
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		got = r.URL
-		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","artist":{"id":"16","name":"CARNÚN","albumCount":2,"album":[`+
-			`{"id":"al-2","name":"Second Album","artist":"CARNÚN","artistId":"16","coverArt":"al-2","year":2012},{"id":"al-1","name":"First Album"}]}}}`)
+		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","artist":{"id":"16","name":"The Clash","albumCount":2,"album":[`+
+			`{"id":"al-2","name":"Give 'Em Enough Rope","artist":"The Clash","artistId":"16","coverArt":"al-2","year":1978},{"id":"al-1","name":"Sandinista!"}]}}}`)
 	}))
 	defer srv.Close()
 	c := newTestClient(t, srv.URL)
@@ -149,8 +149,8 @@ func TestArtistAlbums(t *testing.T) {
 		t.Errorf("u = %q, want only %q", query["u"], "bob")
 	}
 	want := []Album{
-		{ID: "al-2", Name: "Second Album", Artist: "CARNÚN", ArtistID: "16", CoverArt: "al-2", Year: 2012},
-		{ID: "al-1", Name: "First Album"},
+		{ID: "al-2", Name: "Give 'Em Enough Rope", Artist: "The Clash", ArtistID: "16", CoverArt: "al-2", Year: 1978},
+		{ID: "al-1", Name: "Sandinista!"},
 	}
 	if !slices.Equal(albums, want) {
 		t.Errorf("albums = %+v, want %+v", albums, want)

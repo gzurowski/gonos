@@ -17,8 +17,8 @@ func TestAlbum(t *testing.T) {
 	var got *url.URL
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		got = r.URL
-		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","album":{"id":"al-1","name":"First Album","artist":"CARNÚN","artistId":"ar-1","songCount":1,"song":[`+
-			`{"id":"tr-1","title":"First Song"}]}}}`)
+		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","album":{"id":"al-1","name":"Give 'Em Enough Rope","artist":"The Clash","artistId":"ar-1","songCount":1,"song":[`+
+			`{"id":"tr-1","title":"Safe European Home"}]}}}`)
 	}))
 	defer srv.Close()
 	c := newTestClient(t, srv.URL)
@@ -36,7 +36,7 @@ func TestAlbum(t *testing.T) {
 	if id := got.Query().Get("id"); id != "al-1" {
 		t.Errorf("id = %q, want %q", id, "al-1")
 	}
-	if want := (Album{ID: "al-1", Name: "First Album", Artist: "CARNÚN", ArtistID: "ar-1"}); a != want {
+	if want := (Album{ID: "al-1", Name: "Give 'Em Enough Rope", Artist: "The Clash", ArtistID: "ar-1"}); a != want {
 		t.Errorf("album = %+v, want %+v", a, want)
 	}
 }
@@ -63,10 +63,10 @@ func TestAlbumSongs(t *testing.T) {
 	var got *url.URL
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		got = r.URL
-		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","album":{"id":"al-1","name":"First Album","songCount":2,"song":[`+
-			`{"id":"tr-1","title":"First Song","isDir":false,"album":"First Album","albumId":"al-1","artist":"CARNÚN","artistId":"ar-1",`+
+		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","album":{"id":"al-1","name":"Give 'Em Enough Rope","songCount":2,"song":[`+
+			`{"id":"tr-1","title":"Safe European Home","isDir":false,"album":"Give 'Em Enough Rope","albumId":"al-1","artist":"The Clash","artistId":"ar-1",`+
 			`"track":1,"duration":103,"suffix":"mp3","contentType":"audio/mpeg"},`+
-			`{"id":"tr-2","title":"Second Song"}]}}}`)
+			`{"id":"tr-2","title":"English Civil War"}]}}}`)
 	}))
 	defer srv.Close()
 	c := newTestClient(t, srv.URL)
@@ -86,10 +86,10 @@ func TestAlbumSongs(t *testing.T) {
 	}
 	want := []Song{
 		{
-			ID: "tr-1", Title: "First Song", Artist: "CARNÚN", Album: "First Album", ArtistID: "ar-1", AlbumID: "al-1",
+			ID: "tr-1", Title: "Safe European Home", Artist: "The Clash", Album: "Give 'Em Enough Rope", ArtistID: "ar-1", AlbumID: "al-1",
 			Track: 1, Duration: 103, ContentType: "audio/mpeg",
 		},
-		{ID: "tr-2", Title: "Second Song"},
+		{ID: "tr-2", Title: "English Civil War"},
 	}
 	if !slices.Equal(songs, want) {
 		t.Errorf("songs = %+v, want %+v", songs, want)

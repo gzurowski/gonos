@@ -25,27 +25,27 @@ func TestSearch(t *testing.T) {
 	}{
 		{
 			id:         "artists",
-			matches:    `{"artist":[{"id":"ar-1","name":"CARNÚN"},{"id":"ar-2","name":"Carousel"},{"id":"ar-3","name":"Oscar"}]}`,
+			matches:    `{"artist":[{"id":"ar-1","name":"The Clash"},{"id":"ar-2","name":"Clannad"},{"id":"ar-3","name":"Eric Clapton"}]}`,
 			countParam: "artistCount",
-			want:       `<mediaCollection><id>artist:ar-3</id><itemType>artist</itemType><title>Oscar</title></mediaCollection>`,
+			want:       `<mediaCollection><id>artist:ar-3</id><itemType>artist</itemType><title>Eric Clapton</title></mediaCollection>`,
 		},
 		{
 			id: "albums",
-			matches: `{"album":[{"id":"al-1","name":"Carnival"},{"id":"al-2","name":"Car Songs"},` +
-				`{"id":"al-3","name":"Cargo","artist":"CARNÚN","artistId":"ar-1"}]}`,
+			matches: `{"album":[{"id":"al-1","name":"Clapton"},{"id":"al-2","name":"Clandestino"},` +
+				`{"id":"al-3","name":"Black Market Clash","artist":"The Clash","artistId":"ar-1"}]}`,
 			countParam: "albumCount",
-			want: `<mediaCollection><id>album:al-3</id><itemType>album</itemType><title>Cargo</title>` +
-				`<artist>CARNÚN</artist><artistId>artist:ar-1</artistId><canPlay>true</canPlay></mediaCollection>`,
+			want: `<mediaCollection><id>album:al-3</id><itemType>album</itemType><title>Black Market Clash</title>` +
+				`<artist>The Clash</artist><artistId>artist:ar-1</artistId><canPlay>true</canPlay></mediaCollection>`,
 		},
 		{
 			id: "tracks",
-			matches: `{"song":[{"id":"tr-1","title":"Car Wash"},{"id":"tr-2","title":"Scars"},` +
-				`{"id":"tr-3","title":"Cardinal","album":"Cargo","albumId":"al-3","artist":"CARNÚN","artistId":"ar-1",` +
-				`"track":2,"duration":215,"contentType":"audio/flac"}]}`,
+			matches: `{"song":[{"id":"tr-1","title":"Clair de Lune"},{"id":"tr-2","title":"Classical Gas"},` +
+				`{"id":"tr-3","title":"Clampdown","album":"London Calling","albumId":"al-4","artist":"The Clash","artistId":"ar-1",` +
+				`"track":9,"duration":215,"contentType":"audio/flac"}]}`,
 			countParam: "songCount",
-			want: `<mediaMetadata><id>track:tr-3</id><itemType>track</itemType><title>Cardinal</title><mimeType>audio/flac</mimeType>` +
-				`<trackMetadata><artistId>artist:ar-1</artistId><artist>CARNÚN</artist><albumId>album:al-3</albumId><album>Cargo</album>` +
-				`<duration>215</duration><trackNumber>2</trackNumber></trackMetadata>` +
+			want: `<mediaMetadata><id>track:tr-3</id><itemType>track</itemType><title>Clampdown</title><mimeType>audio/flac</mimeType>` +
+				`<trackMetadata><artistId>artist:ar-1</artistId><artist>The Clash</artist><albumId>album:al-4</albumId><album>London Calling</album>` +
+				`<duration>215</duration><trackNumber>9</trackNumber></trackMetadata>` +
 				`<dynamic><property><name>rating</name><value>100</value></property></dynamic></mediaMetadata>`,
 		},
 	}
@@ -61,7 +61,7 @@ func TestSearch(t *testing.T) {
 			c := newTestCatalog(t, srv.URL)
 
 			// Act: the last match only
-			resp, err := c.Search(t.Context(), tt.id, "car", 2, 1)
+			resp, err := c.Search(t.Context(), tt.id, "cla", 2, 1)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -71,8 +71,8 @@ func TestSearch(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if query := call.Get("query"); query != "car" {
-				t.Errorf("query = %q, want %q", query, "car")
+			if query := call.Get("query"); query != "cla" {
+				t.Errorf("query = %q, want %q", query, "cla")
 			}
 			if count, want := call.Get(tt.countParam), strconv.Itoa(maxSearchResults); count != want {
 				t.Errorf("%s = %q, want %q", tt.countParam, count, want)
@@ -97,7 +97,7 @@ func TestSearchTerm(t *testing.T) {
 		term string
 		want []string // the queries that Subsonic gets
 	}{
-		{"spaces around the term", "  first album\n", []string{"first album"}},
+		{"spaces around the term", "  enough rope\n", []string{"enough rope"}},
 		{"longest term", longTerm, []string{longTerm}},
 		{"longest term with spaces around it", " " + longTerm + " ", []string{longTerm}},
 		{"no term", "", nil},
@@ -112,7 +112,7 @@ func TestSearchTerm(t *testing.T) {
 			var queries []string
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				queries = append(queries, r.URL.Query().Get("query"))
-				io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","searchResult3":{"artist":[{"id":"ar-1","name":"CARNÚN"}]}}}`)
+				io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","searchResult3":{"artist":[{"id":"ar-1","name":"The Clash"}]}}}`)
 			}))
 			defer srv.Close()
 			c := newTestCatalog(t, srv.URL)
@@ -147,7 +147,7 @@ func TestSearchRejects(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
-			_, err := new(Catalog).Search(t.Context(), tt.id, "car", 0, 100)
+			_, err := new(Catalog).Search(t.Context(), tt.id, "cla", 0, 100)
 
 			// Assert
 			if !errors.Is(err, smapi.ErrItemNotFound) {
@@ -194,7 +194,7 @@ func TestSearchMenuCategories(t *testing.T) {
 	for _, entry := range searchMenu {
 		t.Run(entry.ID, func(t *testing.T) {
 			// Act
-			_, err := c.Search(t.Context(), entry.ID, "car", 0, 100)
+			_, err := c.Search(t.Context(), entry.ID, "cla", 0, 100)
 
 			// Assert: search answers the category of the entry
 			if err != nil {
@@ -215,7 +215,7 @@ func TestSearchSubsonicError(t *testing.T) {
 	for _, id := range []string{"artists", "albums", "tracks"} {
 		t.Run(id, func(t *testing.T) {
 			// Act
-			_, err := c.Search(t.Context(), id, "car", 0, 100)
+			_, err := c.Search(t.Context(), id, "cla", 0, 100)
 
 			// Assert
 			assertSubsonicError(t, err, subsonic.CodeWrongCredentials)

@@ -152,8 +152,8 @@ func TestGetMetadataArtists(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotUser = r.URL.Query().Get("u")
 		io.WriteString(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","artists":{"index":[`+
-			`{"name":"C","artist":[{"id":"16","name":"CARNÚN"},{"id":"27","name":"Chi.Otic"}]},`+
-			`{"name":"I","artist":[{"id":"13","name":"IOK-1"}]}]}}}`)
+			`{"name":"C","artist":[{"id":"16","name":"The Clash"},{"id":"27","name":"The Cure"}]},`+
+			`{"name":"W","artist":[{"id":"13","name":"Wire"}]}]}}}`)
 	}))
 	defer srv.Close()
 	c := newTestCatalog(t, srv.URL)
@@ -174,7 +174,7 @@ func TestGetMetadataArtists(t *testing.T) {
 	}
 	want := `<getMetadataResponse xmlns="http://www.sonos.com/Services/1.1"><getMetadataResult>` +
 		`<index>1</index><count>1</count><total>3</total>` +
-		`<mediaCollection><id>artist:27</id><itemType>artist</itemType><title>Chi.Otic</title></mediaCollection>` +
+		`<mediaCollection><id>artist:27</id><itemType>artist</itemType><title>The Cure</title></mediaCollection>` +
 		`</getMetadataResult></getMetadataResponse>`
 	if string(got) != want {
 		t.Errorf("response = %s, want %s", got, want)
